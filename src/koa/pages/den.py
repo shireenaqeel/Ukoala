@@ -3,34 +3,37 @@
 from nicegui import ui
 
 from koa import db, gamification, shop, stars
-from koa.pages import art, fx
+from koa.pages import art, fx, koala3d
 from koa.pages.common import clickable, page_header, refresh_hud, squircle
 from koa.pages.mascot import koala_svg
 
 _DEN_CSS = """
 .den-hero { position: relative; overflow: hidden; border-radius: 28px; box-shadow: var(--shadow-2);
-  background: radial-gradient(340px 240px at 16% 75%, #F6E7C9 0%, rgba(246,231,201,0) 70%),
-              linear-gradient(160deg, #6E5A44 0%, #7D6349 60%, #8A6E52 100%); }
-.den-hollow { position: absolute; left: 28px; bottom: -40px; width: 300px; height: 300px; border-radius: 50% 50% 0 0;
-  background: radial-gradient(ellipse at 50% 70%, #F7EBD3 0%, #EAD5AE 60%, #D9BE91 100%);
-  box-shadow: inset 0 10px 30px rgba(90,64,40,.35); }
-.den-koala { position: relative; z-index: 2; }
+  background: #4A2E1C; min-height: 400px; display: flex; align-items: center; justify-content: flex-end; }
+.den-stage { position: absolute; inset: 0; }
+.den-stage:after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(38,22,12,0) 38%, rgba(38,22,12,.74) 62%, rgba(38,22,12,.82) 100%); }
+.den-stage:has(koala-3d.flat) + .den-hint { display: none; }
+.den-info { position: relative; z-index: 2; width: 54%; padding: 28px 32px 28px 0; pointer-events: none; }
+.den-hint { position: absolute; z-index: 2; left: 18px; bottom: 14px; padding: 5px 12px; border-radius: 999px;
+  background: rgba(38,22,12,.62); color: #fff; font-size: 13px; font-weight: 700; pointer-events: none; }
 .den-stat { background: rgba(255,255,255,.14); border-radius: 16px; padding: 8px 14px; color: #fff;
   display: flex; align-items: center; gap: 8px; font-weight: 800; }
 @media (max-width: 760px) {
-  .den-hero-row { flex-direction: column-reverse !important; align-items: stretch !important; padding: 22px 20px 0 !important; }
-  .den-hero-row .den-koala { width: 100% !important; }
-  .den-hero-row > .q-column, .den-hero-row > div:last-child { padding-bottom: 0 !important; }
-  .den-hollow { left: 50%; transform: translateX(-50%); width: 230px; height: 200px; }
-  .den-hero { background: radial-gradient(300px 200px at 50% 100%, #F6E7C9 0%, rgba(246,231,201,0) 70%),
-    linear-gradient(160deg, #6E5A44 0%, #7D6349 100%); }
+  .den-hero { min-height: 0; display: block; }
+  .den-stage { position: relative; inset: auto; height: 290px; }
+  .den-stage:after { display: none; }
+  .den-info { width: 100%; padding: 18px 20px 20px; }
+  .den-hint { bottom: auto; top: 12px; left: 12px; }
   .den-slots .q-btn { padding: 4px 10px; font-size: 13px; }
-  .den-koala svg { height: 160px; width: auto; }
 }
 .den-grid { display: grid; width: 100%; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 @media (max-width: 760px) { .den-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
 .den-slots { max-width: 100%; overflow-x: auto; }
-.den-locked > .nicegui-html { opacity: .5; }
+.den-locked .den-pic { opacity: .5; }
+.den-pic { width: 100%; max-width: 168px; aspect-ratio: 1; border-radius: 18px; border: 0; padding: 0; overflow: hidden;
+  cursor: pointer; background: #E9DFCB; }
+.den-pic img { width: 100%; height: 100%; display: block; }
 .den-item { padding: 14px !important; }
 .den-item.worn { outline: 3px solid var(--honey); outline-offset: -3px; }
 .den-price { display: inline-flex; align-items: center; gap: 4px; }
@@ -76,6 +79,7 @@ def shop_ctx() -> dict:
 def build_den() -> None:
     page_header("/den")
     ui.add_css(_DEN_CSS)
+    koala3d.load()
 
     @ui.refreshable
     def den() -> None:
@@ -97,14 +101,16 @@ def build_den() -> None:
                     _stars(board)
                 with ui.tab_panel(t_trophies).classes("px-0"):
                     _trophies()
+            koala3d.credit()
 
     def _hero(ctx, outfit, level, board) -> None:
-        with ui.element("div").classes("den-hero w-full koa-fade-up").style("min-height:280px"):
-            ui.element("div").classes("den-hollow")
-            with ui.row().classes("den-hero-row w-full items-end gap-8 no-wrap px-8 pt-6").style("position:relative;z-index:2"):
-                with ui.element("div").classes("den-koala").style("width:300px;display:flex;justify-content:center"):
-                    ui.html(koala_svg(220, outfit), sanitize=False).classes("koala-bob")
-                with ui.column().classes("gap-2 pb-8 grow"):
+        with ui.element("div").classes("den-hero w-full koa-fade-up"):
+            flat = f'<div style="position:absolute;left:4%;bottom:6%">{koala_svg(200, outfit)}</div>'
+            ui.html(koala3d.markup("den", outfit, "Your koala in its den, wearing what you picked", at=.25, at_phone=.5,
+                                   focus="0% 55%", flat=flat), sanitize=False).classes("den-stage")
+            ui.label("Drag to turn, tap to play").classes("den-hint")
+            with ui.element("div").classes("den-info"):
+                with ui.column().classes("gap-2"):
                     ui.label("Koala's Den").classes("koa-eyebrow").style("color:#F4CF7A")
                     ui.label(f"{level['title']}").classes("text-4xl").style("color:#fff")
                     ui.label(f"Level {level['level']} · {level['next_level_xp'] - level['into_level']} XP to the next "
@@ -129,6 +135,7 @@ def build_den() -> None:
             refresh_hud()
         else:
             ui.notify(art.plain(msg), type="warning", position="top")
+            ui.run_javascript("window.ukoala3d?.play('tryagain')")
 
     def wear(item_id: str) -> None:
         shop.equip(item_id)
@@ -151,6 +158,8 @@ def build_den() -> None:
             with ui.row().classes("items-center gap-3 mt-4 mb-2"):
                 art.icon(name, 30)
                 ui.label(shop.SLOT_NAMES[slot]).classes("koa-section text-2xl")
+            if slot in ("hat", "glasses", "uke"):
+                ui.label("Tap a picture to try it on.").classes("text-sm text-gray-500 mb-2")
             with ui.element("div").classes("den-grid"):
                 for item in [i for i in shop.CATALOG if i["slot"] == slot]:
                     _item_card(item, ctx, outfit)
@@ -164,8 +173,7 @@ def build_den() -> None:
             if item["slot"] == "scene":
                 ui.html(scene_svg(item["id"]), sanitize=False).classes("den-scene")
             elif item["slot"] in ("hat", "glasses", "uke"):
-                preview = dict(outfit, **{item["slot"]: item["id"]})
-                ui.html(koala_svg(104, preview), sanitize=False)
+                _try_on(item)
             else:
                 squircle("ice", 92, 70)
             ui.label(item["name"]).classes("font-extrabold text-center")
@@ -230,6 +238,14 @@ def build_den() -> None:
 
     state = {"tab": "shop", "slot": "hat"}
     den()
+
+
+def _try_on(item: dict) -> None:
+    """Picture of the item. Pressing it dresses the 3D koala for a look, without buying or wearing it."""
+    js = f"() => window.ukoala3d?.preview('{item['slot']}', '{item['id']}')"
+    with ui.element("button").props(f'type=button aria-label="Try on: {item["name"]}"').classes("den-pic").on(
+            "click", js_handler=js):
+        ui.html(f'<img src="{koala3d.thumb(item["id"])}" alt="" loading="lazy">', sanitize=False)
 
 
 def _item_art(item: dict) -> str:

@@ -9,6 +9,7 @@ from nicegui import app, ui
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from koa import accounts, cloud, db, session, shop
+from koa.pages import koala3d
 from koa.pages.arcade import build_arcade
 from koa.pages.coach import build_coach
 from koa.pages.composer import build_composer
@@ -27,6 +28,8 @@ from koa.pages.switching import build_switching
 
 WARM_UP_DELAY_SECONDS = 10  # lets the first page load before training starts
 
+# The 3D files carry a content hash in their address, so browsers may keep them for a month.
+app.add_static_files(koala3d.URL, koala3d.FOLDER, max_cache_age=30 * 24 * 3600)
 app.add_static_files("/static", Path(__file__).resolve().parent / "static")
 
 # --- accounts (hosted mode) -------------------------------------------------------

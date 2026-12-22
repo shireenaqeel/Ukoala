@@ -1,0 +1,2 @@
+{ "name": "koala3d", "private": true, "type": "module", "dependencies": { "three": "0.188.0" }, "devDependencies": { "esbuild": "0.25.0" },
+  "scripts": { "build": "esbuild koala3d.js --bundle --minify --format=esm --target=es2022 --legal-comments=eof --outfile=../../src/koa/static/koala3d/koala3d.js" } }

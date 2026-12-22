@@ -5,25 +5,26 @@ import os
 from nicegui import run, ui
 
 from koa import accounts, session
-from koa.pages import art
-from koa.pages.home import hero_scene
+from koa.pages import art, koala3d
 from koa.pages.theme import apply_theme
 
 _AUTH_CSS = """
-.auth-wrap { width: 100%; min-height: calc(100vh - 32px); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.auth-wrap { width: 100%; min-height: calc(100vh - 32px); display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; padding: 24px; }
 .auth-card { width: min(920px, 100%); display: grid; grid-template-columns: 1.05fr 1fr; overflow: hidden;
   border-radius: 28px; background: #FFFDF8; box-shadow: var(--shadow-2); }
 .auth-art { position: relative; min-height: 460px; }
 .auth-scene { position: absolute; inset: 0; }
-.auth-scene svg { width: 100%; height: 100%; display: block; }
-.auth-scene-wide { display: none; }
+.auth-scene img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 91% 50%; }
+.auth-scene:after { content: ""; position: absolute; inset: 0 0 auto; height: 170px;
+  background: linear-gradient(180deg, rgba(255,250,238,.96) 0%, rgba(255,250,238,.88) 52%, rgba(255,250,238,0) 100%); }
 .auth-art-text { position: absolute; left: 28px; top: 26px; right: 28px; z-index: 2; }
 .auth-form { padding: 40px 38px; display: flex; flex-direction: column; gap: 14px; justify-content: center; }
 @media (max-width: 760px) {
   .auth-card { grid-template-columns: 1fr; }
   .auth-art { min-height: 200px; }
-  .auth-scene-tall { display: none; }
-  .auth-scene-wide { display: block; }
+  .auth-scene img { object-position: 100% 50%; }
+  .auth-scene:after { inset: 0; height: auto;
+    background: linear-gradient(90deg, rgba(255,250,238,.95) 0%, rgba(255,250,238,.85) 38%, rgba(255,250,238,0) 62%); }
   .auth-art-text { right: 45%; left: 20px; top: 20px; }
   .auth-form { padding: 28px 22px; }
 }
@@ -54,10 +55,8 @@ def _frame(title: str, subtitle: str):
         card = ui.element("div").classes("auth-card koa-fade-up")
         with card:
             with ui.element("div").classes("auth-art"):
-                # The right-hand part of the Home landscape: the gum tree with the koala on its branch.
-                for crop, cls in (("640 0 460 300", "auth-scene-tall"), ("360 0 740 300", "auth-scene-wide")):
-                    scene = hero_scene("morning").replace('viewBox="0 0 1100 300"', f'viewBox="{crop}"', 1)
-                    ui.html(scene, sanitize=False).classes(f"auth-scene {cls}")
+                ui.html(f'<img src="{koala3d.still("morning")}" alt="A koala under a gum tree, holding a ukulele">',
+                        sanitize=False).classes("auth-scene")
                 with ui.element("div").classes("auth-art-text"):
                     with ui.row().classes("items-center gap-2 no-wrap"):
                         art.icon("koala", 40)
@@ -69,6 +68,7 @@ def _frame(title: str, subtitle: str):
                 ui.label(title).classes("koa-page-title").style("font-size:30px")
                 if subtitle:
                     ui.label(subtitle).classes("text-gray-500")
+        koala3d.credit()
     return form
 
 

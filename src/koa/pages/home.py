@@ -4,39 +4,34 @@ from datetime import datetime
 
 from nicegui import ui
 
-from koa import db, gamification, lessons, quests, stars
+from koa import db, gamification, lessons, quests, shop, stars
 from koa.ml import adaptive
-from koa.pages import art, fx
+from koa.pages import art, fx, koala3d
 from koa.pages.common import PAGES, clickable, page_header, refresh_hud, squircle
-from koa.pages.mascot import koala_svg
 
 _HOME_CSS = """
-.koa-hero { position: relative; overflow: hidden; border-radius: 28px; min-height: 300px;
+.koa-hero { position: relative; overflow: hidden; border-radius: 28px; min-height: 370px;
   box-shadow: var(--shadow-2); }
 .koa-hero-bg { position: absolute; inset: 0; }
-.koa-hero-bg svg { width: 100%; height: 100%; display: block; }
-.koa-koala-sit { animation: koa-sit 3.4s ease-in-out infinite; }
-@keyframes koa-sit { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.koa-hero-bg:after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgba(255,250,238,.94) 0%, rgba(255,250,238,.86) 34%, rgba(255,250,238,0) 62%); }
+.koa-on-dark .koa-hero-bg:after {
+  background: linear-gradient(90deg, rgba(20,28,52,.88) 0%, rgba(20,28,52,.70) 36%, rgba(20,28,52,0) 62%); }
 .koa-hero-content { position: relative; z-index: 3; padding: 34px 40px; max-width: 560px; }
 .koa-hero-title { font-size: 42px; line-height: 1.05; }
-.koa-cloud { animation: koa-drift 40s linear infinite; }
-@keyframes koa-drift { from { transform: translateX(-140px); } to { transform: translateX(1240px); } }
-.koa-sway { transform-origin: 50% 100%; animation: koa-sway 6s ease-in-out infinite; }
-@keyframes koa-sway { 0%,100% { transform: rotate(-1deg); } 50% { transform: rotate(1.2deg); } }
-.koa-bubble { position: absolute; z-index: 3; right: calc(24% + 30px); top: 34px; background: #fff;
+.koa-bubble { position: absolute; z-index: 3; right: calc(24% + 130px); top: 40px; background: #fff;
   border-radius: 18px; padding: 8px 14px; font-weight: 700; font-size: 14px; box-shadow: var(--shadow-1);
   animation: koa-fade-up .6s ease both .4s; max-width: 220px; }
 .koa-bubble:after { content: ""; position: absolute; right: 22px; bottom: -8px; border: 8px solid transparent;
   border-top-color: #fff; border-bottom: 0; }
 .koa-hero:not(.koa-on-dark) .text-gray-500 { color: var(--ink) !important; }
-.koa-hero-phone { display: none; }
 .koa-home-grid { display: grid; gap: 24px; grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); }
 @media (max-width: 900px) { .koa-home-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .koa-hero { min-height: 0; background: var(--card); }
   .koa-hero.koa-on-dark { background: #33414E; }
-  .koa-hero-bg:not(.koa-hero-phone) { display: none; }
-  .koa-hero-phone { display: block; position: relative; height: 186px; }
+  .koa-hero-bg { position: relative; inset: auto; width: 100%; height: 236px; }
+  .koa-hero-bg:after { display: none; }
   .koa-bubble { right: auto; left: 12px; top: 16px; max-width: 128px; padding: 7px 11px; font-size: 13px;
     line-height: 1.3; }
   .koa-bubble:after { right: 14px; }
@@ -51,15 +46,6 @@ _HOME_CSS = """
   -webkit-box-orient: vertical; overflow: hidden; min-height: 36px; }
 """
 
-# Sky colours through the day: (top, bottom, sun colour, sun height 0..1)
-_SKIES = {
-    "morning": ("#CFE3EE", "#F6E9CF", "#F4CF7A", .55),
-    "afternoon": ("#BCD7EA", "#F1EAD8", "#F4CF7A", .25),
-    "evening": ("#9FB2D4", "#F4C9A4", "#F2A58C", .62),
-    "night": ("#2E3A5E", "#5D5B86", "#F4F1DE", .2),
-}
-
-
 def _part_of_day(hour: int) -> str:
     if 5 <= hour < 12:
         return "morning"
@@ -68,41 +54,6 @@ def _part_of_day(hour: int) -> str:
     if 17 <= hour < 21:
         return "evening"
     return "night"
-
-
-def hero_scene(part: str) -> str:
-    """Wide landscape behind the hero: sky, sun, clouds, hills, a gum tree and the koala on its branch."""
-    top, bottom, sun, sun_y = _SKIES[part]
-    night = part == "night"
-    stars_svg = "".join(f'<circle cx="{(i * 137) % 1100}" cy="{(i * 53) % 150 + 10}" r="{1.4 if i % 4 else 2.2}" '
-                        f'fill="#FFFFFF" opacity=".8"/>' for i in range(40)) if night else ""
-    hill_a, hill_b, hill_c = (("#4B5D72", "#3E4E61", "#33414E") if night else ("#A9C7B8", "#8FB3A2", "#6E9488"))
-    clouds = "" if night else (
-        f'<g class="koa-cloud" opacity=".9"><g transform="translate(0 40) scale(1.6)">{art.ICONS["cloud"]}</g></g>'
-        f'<g class="koa-cloud" style="animation-delay:-18s" opacity=".7"><g transform="translate(0 90) scale(1.1)">'
-        f'{art.ICONS["cloud"]}</g></g>')
-    return f"""
-<svg viewBox="0 0 1100 300" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
-  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient></defs>
-  <rect width="1100" height="300" fill="url(#sky)"/>
-  {stars_svg}
-  <circle cx="760" cy="{40 + sun_y * 140:.0f}" r="{30 if night else 44}" fill="{sun}" opacity=".95"/>
-  <circle cx="760" cy="{40 + sun_y * 140:.0f}" r="{46 if night else 70}" fill="{sun}" opacity=".18"/>
-  {clouds}
-  <path d="M0 215 C160 170 300 190 430 205 C560 220 650 160 800 170 C930 178 1020 200 1100 190 V300 H0Z" fill="{hill_a}"/>
-  <path d="M0 245 C140 220 260 230 380 245 C520 262 640 225 780 232 C900 238 1000 250 1100 242 V300 H0Z" fill="{hill_b}"/>
-  <g class="koa-sway">
-    <path d="M905 300 C902 250 898 200 904 150 C908 120 915 100 920 80" fill="none" stroke="#D9CFC2" stroke-width="22" stroke-linecap="round"/>
-    <path d="M903 196 C870 190 820 192 770 200" fill="none" stroke="#CFC4B5" stroke-width="13" stroke-linecap="round"/>
-    <circle cx="880" cy="78" r="58" fill="{hill_c}"/><circle cx="950" cy="62" r="52" fill="{hill_b}"/>
-    <circle cx="915" cy="30" r="48" fill="{hill_a}"/><circle cx="985" cy="110" r="40" fill="{hill_c}"/>
-    <circle cx="840" cy="120" r="34" fill="{hill_b}"/>
-    <g transform="translate(772 172) scale(.5) rotate(-20 24 24)">{art.ICONS["leaf"]}</g>
-    <g class="koa-koala-sit">{koala_svg(138, at=(838, 204))}</g>
-  </g>
-  <path d="M0 272 C180 258 340 264 520 274 C700 284 880 262 1100 270 V300 H0Z" fill="{hill_c}"/>
-</svg>"""
 
 
 def _greeting(part: str, streak: int) -> tuple[str, str]:
@@ -120,6 +71,7 @@ def _greeting(part: str, streak: int) -> tuple[str, str]:
 def build_home() -> None:
     page_header("/")
     ui.add_css(_HOME_CSS)
+    koala3d.load()
 
     level = gamification.level_info(db.get_total_xp())
     streak = db.get_streak()["current"]
@@ -134,6 +86,7 @@ def build_home() -> None:
             with ui.column().classes("gap-0 min-w-0"):
                 quest_board()
         _modes()
+        koala3d.credit()
 
 
 # --------------------------------------------------------------------------- #
@@ -145,11 +98,9 @@ def _hero(part: str, streak: int) -> None:
     night = part == "night"
     ink = "#FFFFFF" if night else "var(--ink)"
     with ui.element("div").classes("koa-hero w-full koa-fade-up" + (" koa-on-dark" if night else "")):
-        ui.html(hero_scene(part), sanitize=False).classes("koa-hero-bg")
-        # Phones get the right-hand part, with the tree and koala, above the text.
-        phone = hero_scene(part).replace('viewBox="0 0 1100 300"', 'viewBox="520 0 580 300"', 1)
-        ui.html(phone.replace('id="sky"', 'id="sky-phone"').replace("url(#sky)", "url(#sky-phone)"),
-                sanitize=False).classes("koa-hero-bg koa-hero-phone")
+        # Phones show the scene above the text; wider screens put the text over its left side.
+        ui.html(koala3d.markup(part, shop.outfit(), "Your koala under a gum tree, holding a ukulele", home=True,
+                               at_phone=.66, focus="78% 55%"), sanitize=False).classes("koa-hero-bg")
         ui.label(_koala_says(plan, streak)).classes("koa-bubble")
         with ui.column().classes("koa-hero-content gap-2"):
             ui.label(hello).classes("koa-eyebrow").style(f"color:{'#F4CF7A' if night else 'var(--slate)'}")
@@ -172,7 +123,8 @@ def _todays_lesson(plan: dict | None, night: bool) -> None:
             "text-gray-500").style(sub)
         with ui.row().classes("gap-2 mt-2"):
             ui.button("Choose a plan", on_click=lambda: ui.navigate.to("/plans")).props("unelevated size=lg")
-            ui.button("Quick game", on_click=lambda: ui.navigate.to("/drop")).props("outline size=lg")
+            ui.button("Quick game", on_click=lambda: ui.navigate.to("/drop")).props(
+                "outline size=lg" + (" color=white" if night else ""))
         return
     done = db.get_done_tasks(plan["id"])
     progress = lessons.plan_progress(plan["days"], done)
