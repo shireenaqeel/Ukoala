@@ -11,6 +11,7 @@ RUN pip install -r requirements.txt
 
 COPY pyproject.toml run.py docker-entrypoint.sh ./
 COPY src ./src
+RUN python -m compileall -q src
 RUN useradd --create-home --uid 1000 koala && mkdir -p /data && chmod +x docker-entrypoint.sh
 
 # Hosted mode: accounts on, everything that must survive a restart lives in /data

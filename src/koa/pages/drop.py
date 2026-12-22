@@ -5,14 +5,14 @@ import json
 from pathlib import Path
 
 import numpy as np
-from nicegui import ui
+from nicegui import run, ui
 
 from koa import db, drop, shop, stars
 from koa.data.chords import CHORDS_BY_ID, get_chord
 from koa.data.drills import DRILLS
 from koa.data.songs import SONGS, SONGS_BY_ID
 from koa.fretboard import render_fretboard
-from koa.ml import ear_profile, personal, tempo
+from koa.ml import ear_profile, personal, recognition, tempo
 from koa.ml.recognition import extract_chroma
 from koa.pages import art, fx
 from koa.pages.common import clamp_bpm, page_header, page_title
@@ -236,6 +236,7 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
         if samples.size < 2048:
             return
         chroma = extract_chroma(samples, sr)
+        await run.io_bound(recognition.get_baseline)  # may still be training just after start-up
         heard, conf = ear_profile.recognizer().predict(chroma)
         ok = heard == chord
         state["checks"][seg] = {"chord": chord, "heard": heard, "ok": ok, "confidence": conf}

@@ -4,9 +4,9 @@ import base64
 import json
 
 import numpy as np
-from nicegui import ui
+from nicegui import run, ui
 
-from koa.ml import ear_profile
+from koa.ml import ear_profile, recognition
 from koa.ml.recognition import extract_chroma
 
 # Records ~1.6s of mic audio, decodes it to PCM in the browser, decimates to
@@ -57,5 +57,6 @@ async def record_chord() -> dict:
     if samples.size < 512 or float(np.max(np.abs(samples))) < 1e-3:
         return {"error": "That was too quiet — play a bit louder and try again."}
     chroma = extract_chroma(samples, int(data["sr"]))
+    await run.io_bound(recognition.get_baseline)  # may still be training just after start-up
     chord, confidence = ear_profile.recognizer().predict(chroma)
     return {"chord": chord, "confidence": confidence, "chroma": chroma}

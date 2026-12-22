@@ -1,5 +1,6 @@
 import asyncio
 import os
+import threading
 from pathlib import Path
 
 from fastapi import Request
@@ -23,6 +24,8 @@ from koa.pages.songs import build_song_list, build_song_player
 from koa.pages.strumming import build_strumming
 from koa.pages.switching import build_switching
 
+
+WARM_UP_DELAY_SECONDS = 10  # lets the first page load before training starts
 
 app.add_static_files("/static", Path(__file__).resolve().parent / "static")
 
@@ -199,7 +202,14 @@ def _serve_hosted() -> None:
         raise SystemExit("Set DATABASE_URL: this host wipes its disk, so progress would be lost.")
     from koa.ml import recognition
 
-    recognition.get_baseline()  # warm the shared synthetic model so the first mic check is quick
+    # Open for visitors first, then get the shared chord model ready in the
+    # background. A mic check that comes sooner waits for it.
+    def warm_up() -> None:
+        timer = threading.Timer(WARM_UP_DELAY_SECONDS, recognition.get_baseline)
+        timer.daemon = True
+        timer.start()
+
+    app.on_startup(warm_up)
     https_only = os.environ.get("KOA_HTTPS_ONLY", "1") == "1"
     ui.run(
         title="Ukoala — Ukulele Learning",

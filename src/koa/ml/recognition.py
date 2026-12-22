@@ -15,6 +15,7 @@ with k-fold cross-validation, comparing the synthetic-only model against the
 personalised one on clips it was not trained on.
 """
 
+import threading
 from functools import lru_cache
 
 import numpy as np
@@ -25,14 +26,20 @@ from koa.data.chords import CHORDS
 # pitch class of each open string (C=0, C#=1, ... B=11)
 _OPEN_PC = {"G": 7, "C": 0, "E": 4, "A": 9}
 
-try:  # optional stronger model
-    from sklearn.linear_model import LogisticRegression
-    from sklearn.pipeline import make_pipeline
-    from sklearn.preprocessing import StandardScaler
 
-    _HAVE_SKLEARN = True
-except Exception:  # pragma: no cover - depends on environment
-    _HAVE_SKLEARN = False
+def _new_classifier():
+    """The stronger scikit-learn model, or None if it isn't installed.
+
+    Imported here rather than at the top because loading scikit-learn is more
+    than half of the app's start-up time on a small server.
+    """
+    try:
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+    except Exception:  # pragma: no cover - depends on environment
+        return None
+    return make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000, C=5.0))
 
 
 def chord_pitch_classes(chord: dict) -> set[int]:
@@ -129,10 +136,8 @@ class Recognizer:
             self.n_user_samples = len(keep)
         self.labels = [c["id"] for c in CHORDS]
         self._templates = np.array([chord_template(c) for c in CHORDS])
-        if _HAVE_SKLEARN:
-            self._model = make_pipeline(
-                StandardScaler(), LogisticRegression(max_iter=1000, C=5.0)
-            )
+        self._model = _new_classifier()
+        if self._model is not None:
             self._model.fit(X, y, logisticregression__sample_weight=weights)
         else:
             y_arr = np.array(y)
@@ -221,7 +226,14 @@ def evaluate_personal(user_X, user_y, folds: int = 5) -> dict:
     return {"n": n, "baseline": baseline_hits / n, "personal": personal_hits / n}
 
 
-@lru_cache(maxsize=1)
+_baseline: Recognizer | None = None
+_baseline_lock = threading.Lock()
+
+
 def get_baseline() -> Recognizer:
-    """The synthetic-only model, kept for comparison."""
-    return Recognizer().train()
+    """The synthetic-only model, trained once. Safe to call from any thread."""
+    global _baseline
+    with _baseline_lock:
+        if _baseline is None:
+            _baseline = Recognizer().train()
+        return _baseline
