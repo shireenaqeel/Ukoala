@@ -1,8 +1,13 @@
+import asyncio
+import os
 from pathlib import Path
 
+from fastapi import Request
+from fastapi.responses import HTMLResponse, RedirectResponse
 from nicegui import app, ui
+from starlette.middleware.base import BaseHTTPMiddleware
 
-from koa import db, shop
+from koa import accounts, cloud, db, session, shop
 from koa.pages.arcade import build_arcade
 from koa.pages.coach import build_coach
 from koa.pages.composer import build_composer
@@ -20,6 +25,61 @@ from koa.pages.switching import build_switching
 
 
 app.add_static_files("/static", Path(__file__).resolve().parent / "static")
+
+# --- accounts (hosted mode) -------------------------------------------------------
+_PUBLIC_PATHS = {"/login", "/signup", "/favicon.ico"}
+_PUBLIC_PREFIXES = ("/_nicegui", "/static/")
+
+
+_UNREACHABLE_PAGE = """<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="10">
+<title>Ukoala</title><body style="font-family:sans-serif;text-align:center;padding:20vh 24px">
+<h1>One moment</h1><p>We can't reach your saved progress right now. This page will try again by itself.</p>"""
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    """Send anyone who isn't signed in to the log-in page (accounts mode only)."""
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
+            return await call_next(request)
+        stored = app.storage.user.get("account")
+        try:
+            user = await asyncio.to_thread(session.check, stored, request.session["id"])
+        except cloud.Unavailable:
+            return HTMLResponse(_UNREACHABLE_PAGE, status_code=503, headers={"Retry-After": "10"})
+        if user and not stored:
+            app.storage.user["account"] = user
+        elif stored and not user:  # deleted from another device
+            app.storage.user.pop("account", None)
+        if not user:
+            target = path + (f"?{request.url.query}" if request.url.query else "")
+            from urllib.parse import quote
+
+            return RedirectResponse(f"/login?next={quote(target, safe='/')}")
+        return await call_next(request)
+
+
+if accounts.enabled():
+    from koa.pages.auth import build_account, build_login, build_signup
+
+    session.install()
+    if cloud.enabled():
+        app.on_startup(cloud.start)
+        app.on_shutdown(cloud.stop)
+    app.add_middleware(AuthMiddleware)
+
+    @ui.page("/login")
+    def login(next: str | None = None) -> None:  # noqa: A002 - query parameter name
+        build_login(next)
+
+    @ui.page("/signup")
+    def signup(next: str | None = None) -> None:  # noqa: A002
+        build_signup(next)
+
+    @ui.page("/account")
+    def account() -> None:
+        build_account()
 
 
 @ui.page("/")
@@ -116,6 +176,9 @@ def dashboard() -> None:
 
 
 def main() -> None:
+    if accounts.enabled():
+        _serve_hosted()
+        return
     db.init_db()
     shop.back_pay()
     # Train the chord recogniser up front (including the learner's calibration
@@ -124,6 +187,29 @@ def main() -> None:
 
     ear_profile.apply()
     ui.run(title="Ukoala — Ukulele Learning", reload=False)
+
+
+
+def _serve_hosted() -> None:
+    """Accounts on: progress is per person, so nothing user-specific is loaded at start-up."""
+    secret = os.environ.get("KOA_STORAGE_SECRET")
+    if not secret:
+        raise SystemExit("Set KOA_STORAGE_SECRET (a long random string) to run with accounts.")
+    if os.environ.get("RENDER") and not cloud.enabled():
+        raise SystemExit("Set DATABASE_URL: this host wipes its disk, so progress would be lost.")
+    from koa.ml import recognition
+
+    recognition.get_baseline()  # warm the shared synthetic model so the first mic check is quick
+    https_only = os.environ.get("KOA_HTTPS_ONLY", "1") == "1"
+    ui.run(
+        title="Ukoala — Ukulele Learning",
+        reload=False,
+        show=False,
+        host=os.environ.get("HOST", "0.0.0.0"),
+        port=int(os.environ.get("PORT", "8080")),
+        storage_secret=secret,
+        session_middleware_kwargs={"https_only": https_only, "same_site": "lax", "max_age": 60 * 60 * 24 * 60},
+    )
 
 
 if __name__ in {"__main__", "__mp_main__"}:

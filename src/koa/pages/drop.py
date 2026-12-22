@@ -12,8 +12,8 @@ from koa.data.chords import CHORDS_BY_ID, get_chord
 from koa.data.drills import DRILLS
 from koa.data.songs import SONGS, SONGS_BY_ID
 from koa.fretboard import render_fretboard
-from koa.ml import personal, tempo
-from koa.ml.recognition import extract_chroma, get_recognizer
+from koa.ml import ear_profile, personal, tempo
+from koa.ml.recognition import extract_chroma
 from koa.pages import art, fx
 from koa.pages.common import clamp_bpm, page_header, page_title
 from koa.pages.mascot import outfit_layer_svg
@@ -236,7 +236,7 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
         if samples.size < 2048:
             return
         chroma = extract_chroma(samples, sr)
-        heard, conf = get_recognizer().predict(chroma)
+        heard, conf = ear_profile.recognizer().predict(chroma)
         ok = heard == chord
         state["checks"][seg] = {"chord": chord, "heard": heard, "ok": ok, "confidence": conf}
         db.add_ear_sample(chord, chroma, heard, conf, "check")

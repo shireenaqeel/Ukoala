@@ -4,12 +4,12 @@ from datetime import datetime
 
 from nicegui import ui
 
-from koa import db
+from koa import accounts, cloud, db
 from koa.ml import ear_profile
 from koa.pages import art, fx
 from koa.pages.common import refresh_hud
 
-MAX_BACKUP_BYTES = 200 * 1024 * 1024
+MAX_BACKUP_BYTES = 50 * 1024 * 1024
 
 
 def _facts(summary: dict) -> str:
@@ -31,13 +31,17 @@ def backup_card() -> None:
             art.icon("safe", 44)
             with ui.column().classes("gap-0"):
                 ui.label("Keep your progress safe").classes("koa-section")
-                ui.label("Everything saves automatically on this computer as you practise. Download a backup "
-                         "now and then, so you can bring it back after a reinstall or move to another computer."
+                ui.label(("Everything saves to your account automatically as you practise. Download a backup "
+                          "now and then to keep your own copy."
+                          if accounts.enabled() else
+                          "Everything saves automatically on this computer as you practise. Download a backup "
+                          "now and then, so you can bring it back after a reinstall or move to another computer.")
                          ).classes("text-sm text-gray-500")
         last = db.get_state("last_backup")
         ui.label(f"Last backup: {last}" if last else "No backup yet.").classes("text-sm font-bold").style(
             "color:var(--euc-d)" if last else "color:#A44A35").mark("backup-last")
-        ui.label(f"Saved in {db.db_path()}").classes("text-xs text-gray-400 break-all")
+        if not accounts.enabled():
+            ui.label(f"Saved in {db.db_path()}").classes("text-xs text-gray-400 break-all")
         with ui.row().classes("gap-3 flex-wrap"):
             ui.button("Download backup", icon="download", on_click=download).props("unelevated").mark("backup-download")
             ui.button("Restore from a backup", icon="restore", on_click=lambda: upload.run_method("pickFiles")).props(
@@ -79,8 +83,9 @@ async def offer_restore(data: bytes) -> None:
         ui.label(_facts(backup)).classes("text-sm")
         ui.label("Your progress now").classes("font-extrabold mt-1")
         ui.label(_facts(current)).classes("text-sm")
-        ui.label("Your current progress will be replaced. A safety copy is kept next to the progress file, "
-                 "in case you change your mind.").classes("text-sm text-gray-500 mt-1")
+        ui.label("Your current progress will be replaced. "
+                 + ("Download a backup of it first if you might want it back." if cloud.enabled() else
+                    "A safety copy is kept next to the progress file, in case you change your mind.")).classes("text-sm text-gray-500 mt-1")
         with ui.row().classes("w-full justify-end gap-2 mt-2"):
             ui.button("Cancel", on_click=dialog.close).props("flat")
             ui.button("Replace my progress", on_click=lambda: _restore(data, dialog)).props(

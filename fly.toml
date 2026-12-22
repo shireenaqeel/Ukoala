@@ -1,0 +1,41 @@
+# Fly.io deployment. One machine with one volume: progress is SQLite files on
+# the volume, so the app must not scale past a single machine.
+app = "ukoala"
+primary_region = "sin"
+
+[build]
+
+[env]
+  KOA_ACCOUNTS = "1"
+  KOA_DATA_DIR = "/data"
+  NICEGUI_STORAGE_PATH = "/data/.nicegui"
+  PORT = "8080"
+
+[[mounts]]
+  source = "ukoala_data"
+  destination = "/data"
+  initial_size = "1gb"
+  snapshot_retention = 5
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 200
+    hard_limit = 250
+
+[[http_service.checks]]
+  method = "GET"
+  path = "/login"
+  interval = "30s"
+  timeout = "5s"
+  grace_period = "20s"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

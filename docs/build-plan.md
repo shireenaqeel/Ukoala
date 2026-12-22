@@ -22,6 +22,7 @@ Each phase is a shippable checkpoint. We confirm a phase works before starting t
 | 13 | Chord Drop: falling-chords game (tap or real-ukulele mic input), Journey boss levels | ✅ done |
 | 14 | Game layer: leaves, mastery stars, daily quests + chest, Koala's Den shop/wardrobe, rank titles, streak freezes | ✅ done |
 | 15 | Visual redesign: illustration set replaces emoji, design tokens, illustrated Home/Journey/Den, grouped navigation, toasts | ✅ done |
+| 16 | Hosting: accounts, one database per person, Docker image, Fly.io deployment | ✅ done |
 
 **MVP = Phases 1–3** (Definition of Done in the project spec, Section 8) — ✅ **complete**. Phases 4–10 make it "the full thing." Phase 11 turns the toolbox into a guided daily course.
 
@@ -63,6 +64,26 @@ Each phase is a shippable checkpoint. We confirm a phase works before starting t
 - **Responsive.** The Journey uses a grid with the lesson panel pinned beside the map; under 980 px the panel moves above it. Under 760 px the nav becomes one sideways-scrolling row and the Home and Den heroes stack.
 - Checked in headless Chrome at 1300 px and 420 px wide: Home, Journey, Den, Library, Songs, Switching and Chord Drop.
 - **Backup and restore** (Progress page, `pages/backup.py`, `db.export_backup` / `inspect_backup` / `restore_backup`). A backup is the whole SQLite database (SQLite's online backup API, serialised), stamped with when it was made. Restore checks the file header, runs `PRAGMA integrity_check` and requires the core tables before touching anything. It copies the live database to a safety file, writes the backup over the live database, runs `init_db` so older backups gain newer tables, then retrains the ear model from the restored recordings. Verified in headless Chrome: download, wipe, restore through the file picker, and rejection of a non-backup file.
+
+## Phase 16 notes — accounts and hosting
+
+- **One database file per person, not a `user_id` column.** Every function in `db.py` already works on "the database", and there are 20+ tables. `db.db_path()` now asks a resolver (installed by `session.install()` when `KOA_ACCOUNTS=1`) for the signed-in person's file, `data/users/<id>.db`. Nothing else in the app changed, and one person's rows can't leak into another's query because a forgotten `WHERE user_id = ?` isn't possible. The first time a file is used after start-up, `init_db` creates or upgrades its tables.
+- **Local mode is unchanged.** Without `KOA_ACCOUNTS` there's no log-in and progress stays in `koa.db`; tests set `KOA_DB_PATH`, which always wins.
+- **Accounts** (`accounts.py`) live in `data/accounts.db`: a random 128-bit id, a lower-cased unique username, and a scrypt hash (n=2^14, r=8, p=1, 16-byte salt). Unknown usernames are checked against a dummy hash so timing doesn't reveal which names exist, and both failures give the same message. Five wrong passwords lock that username for 10 minutes. Sign-ups are limited to five per hour per IP (Fly's `Fly-Client-IP`). These counters are in memory, which is fine for one machine.
+- **Sessions.** NiceGUI's per-browser storage (`app.storage.user`, signed with `KOA_STORAGE_SECRET`) holds the account id. Its files sit on the volume (`NICEGUI_STORAGE_PATH`), so a restart or deploy doesn't log anyone out. The cookie is HTTPS-only, `SameSite=Lax`, and lasts 60 days.
+- **Every request is checked.** A Starlette middleware sends signed-out requests (pages and the audio endpoints) to `/login?next=…`; only the log-in and sign-up pages and NiceGUI's own assets are public. `next` must be a path on this site, so the log-in page can't be used to redirect people elsewhere. If an account is deleted from another device, its other sessions are signed out on their next request.
+- **The ear model is per person.** The personalised chord recogniser was one object for the whole process; `ear_profile` now keeps one per database (the 64 most recent, each rebuilt in under a second if dropped), so one person's calibration never affects another's mic checks.
+- **Restore copies rows, not the file.** A backup is a SQLite file someone uploads, which could hold triggers or views. Restore now builds a fresh database with the current schema and copies only known tables and columns into it, then swaps it in. This also handles backups from older versions.
+- **Container.** `python:3.14-slim` with the pinned requirements. The entrypoint gives the mounted volume to an unprivileged `koala` user and drops root. Memory stayed around 160 MB of the 512 MB machine during testing.
+- Verified with the Docker image under a 512 MB limit in headless Chrome: signed-out redirect, sign-up then on to the requested page, progress and log-in surviving a container restart, and a second account starting empty. 21 tests cover passwords, validation, lockout, rate limits, deletion, per-person databases and ear models, and the sign-up, log-in, log-out and delete flows through the real pages.
+
+### Free hosting with Postgres
+
+- **Snapshots, not a rewrite.** Free hosts have no permanent disk. Porting 20+ tables of SQLite queries would touch the whole app, so `cloud.py` stores each person's database as one compressed snapshot in Postgres and the app keeps working on local files.
+- **Nothing newer is overwritten.** Each save names the version it was based on. A stale copy (two app instances during a deploy) is refused and downloaded again.
+- **A failed download is an error, not an empty start**, because an empty database could be saved over real progress.
+- **Log-ins** are stored by a hash of the browser's session id and restored after a restart.
+- On Render the app refuses to start without `DATABASE_URL`.
 
 ## Reuse contracts (decided up front to avoid duplication)
 

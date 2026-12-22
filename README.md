@@ -45,13 +45,49 @@ pip install -r requirements.txt
 python run.py
 ```
 
-Then open the URL NiceGUI prints (default http://localhost:8080).
+Then open the URL NiceGUI prints (default http://localhost:8080). Run like this, it's a single-user app with no log-in, and progress is saved in `koa.db`.
+
+### Run with accounts (how the hosted version runs)
+
+```bash
+KOA_ACCOUNTS=1 KOA_STORAGE_SECRET=$(openssl rand -hex 32) KOA_HTTPS_ONLY=0 python run.py
+```
+
+With `KOA_ACCOUNTS=1`, visitors sign up with a username and password, and each person's progress is a separate SQLite file under `data/users/` (`KOA_DATA_DIR` changes the folder). `KOA_STORAGE_SECRET` signs the log-in cookie. `KOA_HTTPS_ONLY=0` allows the cookie over plain http for local testing; leave it unset in production.
+
+## Deploy (Render + Neon, free)
+
+[Render](https://render.com) runs the Docker image and [Neon](https://neon.com) stores accounts, progress and log-ins in Postgres. Render's free plan wipes its disk whenever the app sleeps, so with `DATABASE_URL` set the SQLite files are only working copies: they are downloaded when needed and uploaded a few seconds after each change ([`src/koa/cloud.py`](src/koa/cloud.py)).
+
+1. Create a Neon project in the Singapore region and copy its connection string.
+2. In Render, choose **New > Blueprint** and pick this repository. It reads `render.yaml`.
+3. Paste the connection string as `DATABASE_URL` when asked. Never commit it.
+
+The app sleeps after 15 minutes without visitors, and the next visit takes about a minute. A sudden crash can lose the last few seconds of practice.
+
+## Deploy (Fly.io)
+
+The app ships as a Docker image (`Dockerfile`) and runs on [Fly.io](https://fly.io) with one small machine and a 1 GB volume mounted at `/data`. Accounts, everyone's progress and log-in sessions live on that volume. `fly.toml` holds the settings.
+
+```bash
+fly auth login
+fly apps create <app-name>                 # once; match `app` in fly.toml
+fly volumes create ukoala_data --region sin --size 1 --app <app-name>   # once
+fly secrets set KOA_STORAGE_SECRET=$(openssl rand -hex 32) --app <app-name>   # once
+fly deploy
+```
+
+- Keep it to **one machine**: progress is SQLite on a single volume. Fly takes daily volume snapshots (five kept).
+- The machine stops when nobody is using it and starts again on the next visit (a few seconds' wait), which keeps the cost low.
+- Changing `KOA_STORAGE_SECRET` logs everyone out but keeps all progress.
 
 ## Tests
 
 ```bash
 pytest
 ```
+
+The Postgres tests are skipped unless `KOA_TEST_DATABASE_URL` points to a throwaway database (they empty its tables).
 
 ## Status
 
@@ -82,10 +118,11 @@ pytest
   - **Streak freezes** cover a missed day automatically.
   - Header chips show level, streak, quests, leaves and stars, and update live.
 - **Progress Dashboard** — level/XP/streak and badges, chords learned, best switch speeds per drill, arcade high scores, songs completed, notation levels, and available patterns, all populated from real stored data.
+- **Accounts (hosted version)** — sign up with a username and password (no email needed); every person's progress is a separate database file, so nobody can see or change anyone else's. Passwords are hashed with scrypt and a per-account salt. Repeated wrong passwords lock that username for 10 minutes, and sign-ups are rate-limited per address. The account page can change the password, log out, or permanently delete the account and its progress. Signed-out visitors are sent to the log-in page and then on to the page they asked for. There's no password reset by email, so the backup button is the safety net.
 - **Your progress is saved automatically.** Every action is written straight to `koa.db` in the project folder (or the path in `KOA_DB_PATH`), so closing the tab or restarting the app loses nothing. The file is git-ignored, so it is never pushed. **Back up / restore** on the Progress page downloads the whole database as one `.ukoala` file and loads it back on any computer. Before restoring, it shows the backup next to your current progress and saves a safety copy (`koa.db.before-restore-<time>`, newest three kept). It rejects files that aren't Ukoala backups or are damaged. Backups from older versions gain any newer tables when restored.
 - **Coach (adaptive)** — a rule-based recommender (`koa.ml.adaptive`) over your progress: the next chord that unlocks the most songs, your weakest switch drills (deep-linked into the trainer), songs you can play now, and songs one chord away.
 - **Ear Trainer (mic ML)** — play a chord on a real ukulele and the app listens: the browser records a short clip, the server extracts a 12-bin chroma feature (pure numpy FFT), and a classifier trained on synthetic chroma from the app's own synth predicts the chord and compares it to your target. Uses scikit-learn when available, with a numpy nearest-centroid fallback.
 
 - **Look and feel** — a hand-drawn illustration set replaces emoji across the app. About 60 flat two-tone SVG objects (gum leaves, scrolls, chests, medals, map props, trainer icons) share one muted palette (slate, eucalyptus, honey, coral, plum on warm paper) and live in `koa/pages/art.py`. Theme tokens (colours, radii, shadows, Fraunces + Nunito type) are in `koa/pages/theme.py`. Home opens on an illustrated landscape that follows the time of day, with the koala sitting in a gum tree. Every page has an illustrated title tile. Badges are ribboned medals, rewards arrive as illustrated toasts, chord diagrams sit on a wooden fretboard with one colour per finger, and songs get generated cover art. The top bar groups trainers into Play and Practise menus and keeps live stat pills. On phones it becomes one scrolling row.
 
-**All 15 phases complete.** 217 tests passing (including simulated-user checks of the Journey and its ML features, and the Chord Drop browser helpers via Node). Full plan and status in [`docs/build-plan.md`](docs/build-plan.md).
+**All 16 phases complete.** 247 tests passing (including simulated-user checks of the Journey and its ML features, and the Chord Drop browser helpers via Node). Full plan and status in [`docs/build-plan.md`](docs/build-plan.md).

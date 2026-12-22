@@ -117,8 +117,32 @@ def page_header(active_path: str) -> None:
                         ui.label(text)
                         ui.tooltip(tip)
 
-        hud()
+        with ui.row().classes("items-center gap-2 no-wrap"):
+            hud()
+            _account_menu()
         ui.context.client.koa_refresh_hud = hud.refresh
+
+
+def _account_menu() -> None:
+    from koa import accounts, session
+
+    user = session.current_user() if accounts.enabled() else None
+    if not user:
+        return
+    with ui.button().props("flat round dense").classes("koa-account").mark("account-menu"):
+        art.icon("koala", 30)
+        with ui.menu().classes("koa-menu").props("anchor='bottom right' self='top right'"):
+            ui.label(f"Signed in as {user['username']}").classes("px-4 pt-3 pb-1 text-xs text-gray-500")
+            with ui.menu_item(on_click=lambda: ui.navigate.to("/account")):
+                ui.label("Account settings").classes("font-bold")
+            with ui.menu_item(on_click=_log_out):
+                ui.label("Log out").classes("font-bold")
+
+
+def _log_out() -> None:
+    from koa.pages.auth import log_out
+
+    log_out()
 
 
 def refresh_hud() -> None:

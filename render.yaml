@@ -1,0 +1,16 @@
+# Render deployment (free plan). The disk is wiped whenever the app sleeps or
+# restarts, so accounts, progress and log-ins live in Postgres (DATABASE_URL).
+services:
+  - type: web
+    name: ukoala
+    runtime: docker
+    plan: free
+    region: singapore
+    numInstances: 1
+    envVars:
+      - key: KOA_ACCOUNTS
+        value: "1"
+      - key: KOA_STORAGE_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false # paste the connection string in Render's dashboard

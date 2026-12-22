@@ -8,23 +8,40 @@ later phases. One SQLite file, no server to run.
 import json
 import os
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 
 _DEFAULT_PATH = Path(__file__).resolve().parents[2] / "koa.db"
 
+# With accounts switched on, each signed-in person has their own database file.
+# The app installs a resolver that returns the current person's path; every
+# function below goes through db_path(), so none of them need to know about users.
+_resolver: Callable[[], Path] | None = None
+
+
+def set_path_resolver(resolver: Callable[[], Path] | None) -> None:
+    global _resolver
+    _resolver = resolver
+
 
 def db_path() -> Path:
-    return Path(os.environ.get("KOA_DB_PATH", _DEFAULT_PATH))
+    if "KOA_DB_PATH" in os.environ:
+        return Path(os.environ["KOA_DB_PATH"])
+    if _resolver is not None:
+        return _resolver()
+    return _DEFAULT_PATH
 
 
-def _connect() -> sqlite3.Connection:
-    conn = sqlite3.connect(db_path())
+def _connect(path: Path | None = None) -> sqlite3.Connection:
+    conn = sqlite3.connect(path or db_path())
     conn.row_factory = sqlite3.Row
     return conn
 
 
-def init_db() -> None:
-    with _connect() as conn:
+def init_db(path: Path | None = None) -> None:
+    if path is not None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    with _connect(path) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS learned_chords (
@@ -796,30 +813,61 @@ def _prune_safety_copies(live_path: Path) -> None:
         old.unlink(missing_ok=True)
 
 
+def _tables(conn: sqlite3.Connection, schema: str = "main") -> set[str]:
+    return {r[0] for r in conn.execute(f"SELECT name FROM {schema}.sqlite_master WHERE type = 'table'")
+            if not r[0].startswith("sqlite_")}
+
+
+def _columns(conn: sqlite3.Connection, table: str, schema: str = "main") -> list[str]:
+    return [r[1] for r in conn.execute(f'PRAGMA {schema}.table_info("{table}")')]
+
+
 def restore_backup(data: bytes, stamp: str) -> Path:
     """Replace the live progress with a backup.
 
-    The current progress is copied to ``<db>.before-restore-<stamp>`` first (the
-    newest three are kept), so a wrong restore can be undone. Returns that path.
+    Rows are copied table by table into a freshly created database rather than
+    using the uploaded file directly, so only known tables and columns come
+    across (no triggers or views from the file), and an older backup ends up
+    with the current schema. The current progress is copied to
+    ``<db>.before-restore-<stamp>`` first (the newest three are kept), so a
+    wrong restore can be undone. Returns that path.
     """
-    mem = _open_backup(data)
+    _open_backup(data).close()  # validate before touching anything
     live_path = db_path()
+    live_path.parent.mkdir(parents=True, exist_ok=True)
+    upload = live_path.with_name(f"{live_path.name}.upload-{stamp}")
+    fresh = live_path.with_name(f"{live_path.name}.restoring-{stamp}")
     safety = live_path.with_name(f"{live_path.name}.before-restore-{stamp}")
     try:
-        live = _connect()
+        upload.write_bytes(data)
+        fresh.unlink(missing_ok=True)
+        init_db(fresh)
+        conn = sqlite3.connect(fresh)
         try:
+            conn.execute("ATTACH DATABASE ? AS b", (str(upload),))
+            for table in sorted(_tables(conn) & _tables(conn, "b")):
+                keep = [c for c in _columns(conn, table) if c in set(_columns(conn, table, "b"))]
+                if keep:
+                    cols = ", ".join(f'"{c}"' for c in keep)
+                    conn.execute(f'INSERT OR REPLACE INTO main."{table}" ({cols}) SELECT {cols} FROM b."{table}"')
+            conn.execute("DELETE FROM main.game_state WHERE key = 'backup_made_at'")
+            conn.commit()
+            conn.execute("DETACH DATABASE b")
+        except sqlite3.DatabaseError as exc:
+            raise BackupError("That backup file is damaged.") from exc
+        finally:
+            conn.close()
+        if live_path.exists():
+            live = sqlite3.connect(live_path)
             dest = sqlite3.connect(safety)
             try:
                 live.backup(dest)
             finally:
                 dest.close()
-            mem.backup(live)
-        finally:
-            live.close()
+                live.close()
+        os.replace(fresh, live_path)
     finally:
-        mem.close()
-    init_db()  # an older backup may predate newer tables or columns
-    with _connect() as conn:
-        conn.execute("DELETE FROM game_state WHERE key = 'backup_made_at'")
+        upload.unlink(missing_ok=True)
+        fresh.unlink(missing_ok=True)
     _prune_safety_copies(live_path)
     return safety

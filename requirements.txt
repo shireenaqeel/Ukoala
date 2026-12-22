@@ -1,6 +1,9 @@
 nicegui==3.14.0
 numpy==2.5.1
 
+# Postgres storage for hosts without a permanent disk (only used with DATABASE_URL)
+psycopg[binary]==3.3.10
+
 # ML / audio analysis (Phase 10 mic-based chord recognition)
 scipy==1.18.0
 scikit-learn==1.9.0

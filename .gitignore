@@ -41,3 +41,10 @@ htmlcov/
 # Progress backups and the safety copies made before a restore
 *.ukoala
 *.db.before-restore-*
+
+# Local runs with accounts switched on
+data/
+.nicegui/
+.neon
+node_modules/
+.env.*

@@ -1,3 +1,4 @@
+import re
 import time
 from html import escape
 
@@ -83,6 +84,7 @@ _COVERS = [("#4E6E8E", "#8FB0CC"), ("#6E9488", "#A9C7B8"), ("#C68E3F", "#F4CF7A"
 def song_cover(song_id: str, size: int = 58) -> str:
     """A little 'album cover': a gradient picked from the song id, with notes and a sound wave."""
     top, bottom = _COVERS[sum(map(ord, song_id)) % len(_COVERS)]
+    song_id = re.sub(r"[^A-Za-z0-9_-]", "", song_id)  # used as an SVG id; ids can come from restored backups
     return (f'<svg viewBox="0 0 58 58" width="{size}" height="{size}" aria-hidden="true">'
             f'<defs><linearGradient id="c{song_id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{bottom}"/>'
             f'<stop offset="1" stop-color="{top}"/></linearGradient></defs>'
