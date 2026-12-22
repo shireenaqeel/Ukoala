@@ -96,3 +96,48 @@ def render_fretboard(chord: dict, num_frets: int = 4, width: int = 150, height: 
 
     parts.append("</svg>")
     return "".join(parts)
+
+
+# The realistic board: one rendered picture of a neck (480 x 690, drawn at 160 x 230), with the fingers placed on it.
+# These numbers match the neck render: string positions, the nut, and real fret spacing.
+WOOD_STRINGS = dict(zip(STRING_ORDER, (35, 65, 95, 125)))
+WOOD_NUT = 40
+WOOD_SCALE = 890
+WOOD_FRETS = 4
+
+
+def wood_fret_y(fret: int) -> float:
+    """Distance down the picture to a fret wire. Each fret is a semitone, so the gaps shrink towards the body."""
+    return WOOD_NUT + WOOD_SCALE * (1 - 2 ** (-fret / 12))
+
+
+def render_wood_fretboard(chord: dict, picture: str) -> str:
+    """The chord on a realistic wooden neck. ``picture`` is the address of the neck image."""
+    finger_by_string = {f["string"]: f.get("finger", "") for f in chord.get("fingers", [])}
+    text = 'text-anchor="middle" font-family="Nunito, sans-serif" font-weight="800"'
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="250" viewBox="0 0 160 250" role="img" '
+        f'aria-label="{chord["name"]} chord on a wooden fretboard">'
+        f'<image href="{picture}" x="0" y="0" width="160" height="230"/>'
+    ]
+    for string, x in WOOD_STRINGS.items():
+        fret = chord["frets"].get(string)
+        if fret is None:
+            parts.append(f'<text x="{x}" y="24" {text} font-size="17" fill="#FFF8E8">×</text>')
+        elif fret == 0:
+            parts.append(f'<circle cx="{x}" cy="18" r="6.5" fill="#33200f" fill-opacity=".45" stroke="#FFF8E8" stroke-width="2.2"/>')
+        else:
+            # Fingers press just behind the fret wire.
+            y = wood_fret_y(fret - 1) + (wood_fret_y(fret) - wood_fret_y(fret - 1)) * 0.56
+            finger = finger_by_string.get(string, "")
+            colour = FINGER_COLOURS.get(finger, "#4E6E8E")
+            parts.append(
+                f'<ellipse cx="{x + 1.5}" cy="{y + 4:.1f}" rx="13.5" ry="13" fill="#1d0f07" opacity=".38"/>'
+                f'<circle class="{DOT_CLASS}" cx="{x}" cy="{y:.1f}" r="12.5" fill="{colour}" stroke="#FFF8E8" stroke-width="1.8"/>'
+                f'<ellipse cx="{x - 2.5}" cy="{y - 6.5:.1f}" rx="6.5" ry="3" fill="#fff" opacity=".35"/>'
+            )
+            if finger in FINGER_INITIALS:
+                parts.append(f'<text x="{x}" y="{y + 5:.1f}" {text} font-size="14.5" fill="#fff">{FINGER_INITIALS[finger]}</text>')
+        parts.append(f'<text x="{x}" y="245" {text} font-size="12" fill="#7A6F5E">{string}</text>')
+    parts.append("</svg>")
+    return "".join(parts)

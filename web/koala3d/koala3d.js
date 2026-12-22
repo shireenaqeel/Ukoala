@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { makeFur } from './fur.js';
+import { makeStage } from './stage.js';
 
 const HERE = new URL('.', import.meta.url), VERSION = new URL(import.meta.url).search;
 const file = (name) => new URL(name + VERSION, HERE).href;
@@ -128,3 +129,4 @@ customElements.define('koala-3d', class extends HTMLElement {
   connectedCallback() { const go = () => start().then((v) => this.isConnected && v.show(this)).catch((e) => { console.info('Ukoala: showing the still koala.', e.message); this.classList.add('flat'); }); if (viewer?.mix) go(); else (window.requestIdleCallback ?? setTimeout)(go); }
 });
 window.ukoala3d = { play: (n) => viewer?.play(n), preview: (s, i) => viewer?.preview(s, i), get state() { return viewer && { ms: viewer.ms, level: viewer.level, clip: viewer.cur?.getClip().name, worn: viewer.now, scene: viewer.sceneName }; }, _v: () => viewer };
+makeStage(Viewer, { file, calm, able });

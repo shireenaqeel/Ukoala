@@ -4,6 +4,9 @@
  * right) onto the koala's branch. Coloured bands behind the leaves show which
  * chord to hold, so the next change is visible before it arrives.
  *
+ * When static/koala3d/koala3d.js is ready (root.ukoStage), it draws the scene, neck
+ * and leaves in 3D on a canvas underneath, and this file draws only the text on top.
+ *
  * Input: keyboard / touch taps, or the microphone (strum detection) so the
  * learner plays a real ukulele. The browser only gives live feedback; the
  * server re-scores the reported tap times with the same rules.
@@ -111,6 +114,11 @@
     return PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
   }
 
+  /** The 3D scene, or null to draw the flat game. */
+  function stage() { return root.ukoStage && root.ukoStage.ready ? root.ukoStage : null; }
+  let repaint = null;  // draws the waiting screen again, e.g. once 3D has loaded
+  function redraw() { if (!G && repaint) repaint(); }
+
   let outfitImg = null;
 
   function load(config) {
@@ -133,6 +141,7 @@
     ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawIdle();
+    if (root.ukoStage) root.ukoStage.attach(canvas, config);
   }
 
   // ------------------------------------------------------------------- audio
@@ -404,6 +413,7 @@
       return;
     }
     drawResultCard(g);
+    if (stage() && !g.demo) stage().react(g.hits >= g.chart.notes.length * 0.6);
     if (typeof emitEvent === "function") {
       emitEvent("drop_done", { taps: g.taps, mode: g.mode, demo: g.demo, offset: g.offset,
         checks: g.checks, chart_id: g.chart.id, bpm: g.chart.bpm });
@@ -651,11 +661,11 @@
     ctx.fillStyle = "#CDA349";
     roundRect(20, 18, (W - 40) * Math.max(0, Math.min(1, now / chart.duration)), 8, 4); ctx.fill();
     ctx.textAlign = "left";
-    ctx.fillStyle = scene().ink;
+    ctx.fillStyle = stage() ? "#3E5C78" : scene().ink;
     ctx.font = "bold 22px Fraunces, Georgia, serif";
     ctx.fillText(G ? String(G.score) : "0", 20, 54);
     ctx.font = "bold 13px Nunito, sans-serif";
-    ctx.fillStyle = scene().sub;
+    ctx.fillStyle = stage() ? "#6B6152" : scene().sub;
     const acc = G && G.judged ? Math.round(100 * G.hits / G.judged) + "%" : "–";
     ctx.fillText("combo " + (G ? G.combo : 0) + "  ·  " + acc, 20, 72);
     // current + next chord diagrams on the right
@@ -670,11 +680,13 @@
     // count-in
     if (G && now < chart.count_in && now > -0.2) {
       const left = Math.ceil((chart.count_in - now) / chart.beat);
-      ctx.fillStyle = scene().ink;
+      ctx.fillStyle = stage() ? "#FFF8E8" : scene().ink;
+      if (stage()) { ctx.shadowColor = "rgba(40,26,18,.8)"; ctx.shadowBlur = 18; }
       ctx.globalAlpha = 0.85;
       ctx.font = "bold 84px Fraunces, Georgia, serif";
       ctx.textAlign = "center";
       ctx.fillText(String(Math.min(left, chart.beats_per_bar * 2)), (LANE_X.D + LANE_X.U) / 2, 300);
+      ctx.shadowBlur = 0;
       ctx.globalAlpha = 1;
     }
     // judgement flash
@@ -684,6 +696,8 @@
       ctx.fillStyle = colors[G.flash.grade];
       ctx.font = "bold 24px Nunito, sans-serif";
       ctx.textAlign = "center";
+      if (stage()) { ctx.strokeStyle = "rgba(255,250,238,.92)"; ctx.lineWidth = 6; ctx.lineJoin = "round";
+        ctx.strokeText(G.flash.grade.toUpperCase(), LANE_X[G.flash.lane], HIT_Y - 50 - (0.5 - G.flash.life) * 40); }
       ctx.fillText(G.flash.grade.toUpperCase(), LANE_X[G.flash.lane], HIT_Y - 50 - (0.5 - G.flash.life) * 40);
       ctx.globalAlpha = 1;
     }
@@ -693,7 +707,7 @@
       roundRect(20, 84, 90, 8, 4); ctx.fill();
       ctx.fillStyle = G.heardFlash > 0.3 ? "#5E9E6E" : "#4E6E8E";
       roundRect(20, 84, Math.min(90, G.level * 600), 8, 4); ctx.fill();
-      ctx.fillStyle = scene().sub;
+      ctx.fillStyle = stage() ? "#6B6152" : scene().sub;
       ctx.font = "11px Nunito, sans-serif";
       ctx.textAlign = "left";
       ctx.fillText("listening…", 20, 106);
@@ -723,37 +737,61 @@
       if (G.flash) G.flash.life -= dt;
       G.heardFlash = Math.max(0, G.heardFlash - dt * 4);
     }
-    drawBackground();
-    drawSegments(now);
-    drawNotes(now);
-    drawBranchAndKoala();
+    const st = stage();
+    if (st) {
+      ctx.clearRect(0, 0, W, H);
+      st.draw({ now: now, chart: G ? G.chart : cfg.chart, resolved: G && G.resolved, grades: G && G.grades,
+        checks: G && G.checks, flash: G && G.flash, bounce: G ? G.bounce : 0, running: !!G, colour: colorFor });
+      drawStageText();
+    } else {
+      drawBackground();
+      drawSegments(now);
+      drawNotes(now);
+      drawBranchAndKoala();
+    }
     drawSparks(dt);
     drawHud(now);
   }
 
+  /** Labels and backings that keep text readable over the 3D scene. */
+  function drawStageText() {
+    ctx.fillStyle = "rgba(253,251,246,.88)";
+    roundRect(12, 32, 142, G && G.mode === "mic" && !G.demo ? 84 : 50, 14); ctx.fill();
+    ctx.font = "bold 13px Nunito, sans-serif";
+    ctx.textAlign = "center";
+    for (const lane of ["D", "U"]) {
+      ctx.fillStyle = "rgba(40,26,18,.72)";
+      roundRect(LANE_X[lane] - 25, HIT_Y + 40, 50, 22, 11); ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.fillText(lane === "D" ? "F / ←" : "J / →", LANE_X[lane], HIT_Y + 56);
+    }
+  }
+
   function drawIdle(message) {
     if (!ctx || !cfg) return;
+    repaint = () => drawIdle(message);
     draw(cfg.chart.count_in - 0.6);
     ctx.fillStyle = "rgba(253,251,246,.9)";
-    roundRect(110, 250, W - 220, 110, 18); ctx.fill();
+    roundRect(104, 250, 334, 110, 18); ctx.fill();
     ctx.fillStyle = "#3E5C78";
     ctx.textAlign = "center";
     ctx.font = "bold 22px Fraunces, Georgia, serif";
-    ctx.fillText(cfg.chart.title || "Chord Drop", W / 2, 288);
+    ctx.fillText(cfg.chart.title || "Chord Drop", 271, 288);
     ctx.font = "14px Nunito, sans-serif";
     ctx.fillStyle = "#6b6152";
     wrap(message || (cfg.mode === "mic" ? "Press Play, then strum your ukulele on each leaf." :
-      "Press Play. Tap F / ← for down-strums, J / → for up-strums."), W / 2, 316, W - 260, 18);
+      "Press Play. Tap F / ← for down-strums, J / → for up-strums."), 271, 316, 300, 18);
   }
 
   function drawResultCard(g) {
     if (!ctx) return;
     drawIdle(" ");
+    repaint = () => drawResultCard(g);
     ctx.fillStyle = "#3E5C78";
     ctx.textAlign = "center";
     ctx.font = "bold 18px Nunito, sans-serif";
     const acc = g.chart.notes.length ? Math.round(100 * g.hits / g.chart.notes.length) : 0;
-    ctx.fillText(g.demo ? "That's how it sounds — your turn!" : g.score + " pts · " + acc + "%", W / 2, 330);
+    ctx.fillText(g.demo ? "That's how it sounds — your turn!" : g.score + " pts · " + acc + "%", 271, 330);
   }
 
   function wrap(text, x, yy, maxW, lh) {
@@ -775,5 +813,5 @@
 
   function config() { return cfg; }
 
-  Object.assign(api, { load, play, stop, chordResult, getOffset, status, config });
+  Object.assign(api, { load, redraw, play, stop, chordResult, getOffset, status, config });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -3,15 +3,18 @@ from starlette.responses import Response
 
 from koa import db
 from koa.audio import synth
-from koa.pages import fx
+from koa.pages import fx, koala3d
 from koa.data.chords import CHORDS, fingering_text, get_chord
-from koa.fretboard import render_fretboard
+from koa.fretboard import render_fretboard, render_wood_fretboard
 from koa.ml.personal import chord_item
-from koa.pages.common import page_header, page_title, tag
+from koa.pages.common import page_header, page_title, preference, set_preference, tag
 
 _LIBRARY_CSS = """
 .lib-grid { display: grid; width: 100%; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .lib-card svg { max-width: 100%; height: auto; }
+.lib-wood .fret-flat, .lib-flat .fret-wood { display: none; }
+.fret-wood svg { filter: drop-shadow(0 6px 9px rgba(60,36,18,.28)); }
+.fret-wood image { clip-path: inset(0 round 8px); }
 @media (max-width: 760px) {
   .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .lib-card { padding: 12px !important; }
@@ -41,7 +44,8 @@ def chord_card(chord: dict, learned: set[str], on_change):
             tag(chord["difficulty"], chord["difficulty"])
         ui.label(chord["full_name"]).classes("text-sm text-gray-500 -mt-2 lib-full")
 
-        ui.html(render_fretboard(chord)).classes("fret")
+        ui.html(render_wood_fretboard(chord, koala3d.url("neck.webp")), sanitize=False).classes("fret fret-wood")
+        ui.html(render_fretboard(chord)).classes("fret fret-flat")
 
         with ui.column().classes("gap-0 items-center lib-fingers"):
             for line in fingering_text(chord):
@@ -91,8 +95,16 @@ def build_library() -> None:
             for chord_id, card in cards.items():
                 card.set_visibility(which == "all" or (chord_id in known) == (which == "learned"))
 
-        ui.toggle({"all": "All", "todo": "To learn", "learned": "Learned"}, value="all",
-                  on_change=lambda e: show(e.value)).props("unelevated")
-        with ui.element("div").classes("lib-grid"):
+        def set_board(style: str) -> None:
+            grid.classes(add=f"lib-{style}", remove="lib-flat" if style == "wood" else "lib-wood")
+            set_preference("library_board", style)
+
+        with ui.row().classes("items-center justify-center gap-3"):
+            ui.toggle({"all": "All", "todo": "To learn", "learned": "Learned"}, value="all",
+                      on_change=lambda e: show(e.value)).props("unelevated")
+            board = "flat" if preference("library_board", "wood") == "flat" else "wood"
+            ui.toggle({"wood": "Wooden", "flat": "Simple"}, value=board,
+                      on_change=lambda e: set_board(e.value)).props('unelevated aria-label="Fretboard style"')
+        with ui.element("div").classes(f"lib-grid lib-{board}") as grid:
             for chord in CHORDS:
                 cards[chord["id"]] = chord_card(chord, learned, on_change)

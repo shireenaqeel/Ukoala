@@ -1,4 +1,4 @@
-from nicegui import ui
+from nicegui import app, ui
 
 from koa import db, gamification, quests, shop, stars
 from koa.pages import art
@@ -207,3 +207,18 @@ def hud_items() -> list[tuple[str, str, str, str]]:
         ("leaf", str(db.get_leaves()), "Leaves: spend them in the Koala's Den", "/den"),
         ("star", str(sum(board.values())), f"Stars collected (of {stars.max_stars()})", "/den"),
     ]
+
+
+def preference(name: str, default):
+    """A small display choice remembered for this browser."""
+    try:
+        return app.storage.user.get(f"pref_{name}", default)
+    except RuntimeError:  # no browser session, e.g. in a script
+        return default
+
+
+def set_preference(name: str, value) -> None:
+    try:
+        app.storage.user[f"pref_{name}"] = value
+    except RuntimeError:
+        pass

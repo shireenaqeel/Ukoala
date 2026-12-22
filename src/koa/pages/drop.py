@@ -14,8 +14,8 @@ from koa.data.songs import SONGS, SONGS_BY_ID
 from koa.fretboard import render_fretboard
 from koa.ml import ear_profile, personal, recognition, tempo
 from koa.ml.recognition import extract_chroma
-from koa.pages import art, fx
-from koa.pages.common import clamp_bpm, page_header, page_title
+from koa.pages import art, fx, koala3d
+from koa.pages.common import clamp_bpm, page_header, page_title, preference, set_preference
 from koa.pages.mascot import outfit_layer_svg
 
 _JS = Path(__file__).resolve().parent.parent / "static" / "chord_drop.js"
@@ -23,6 +23,9 @@ _LOOPS = {"-".join(d["chords"]): d["label"] for d in DRILLS}
 
 
 _DROP_CSS = """
+.drop-screen { position: relative; width: 100%; display: flex; justify-content: center; }
+.drop-stage { position: absolute; top: 0; left: 50%; transform: translateX(-50%); border-radius: 24px; }
+.drop-screen > canvas:last-child { position: relative; }
 .drop-legend svg { width: 100%; height: auto; }
 .drop-layout { display: grid; width: 100%; gap: 24px; align-items: start; grid-template-columns: 320px minmax(0, 1fr); }
 .drop-phone { display: none !important; }
@@ -51,6 +54,7 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
                bpm: str | None = None, mode: str | None = None) -> None:
     page_header("/drop")
     ui.add_head_html(_script_tag())
+    koala3d.load()
     ui.add_css(_DROP_CSS)
 
     loop_ok = loop in _LOOPS or (loop and all(get_chord(c) for c in loop.split("-")))
@@ -61,6 +65,7 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
         "pattern": "basic_down",
         "difficulty": difficulty if difficulty in drop.DIFFICULTIES else "normal",
         "bpm": None,
+        "stage": preference("drop_3d", True),
         "mode": mode if mode in ("tap", "mic") else "tap",
         "metronome": mode != "mic",  # the mic would hear the click without headphones
         "chart": None,
@@ -104,6 +109,8 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
                     tuned = ui.button("", on_click=lambda: use_tuned()).props("flat dense size=sm no-caps")
                     mode_toggle = ui.toggle({"tap": "Tap keys", "mic": "Play my uke"}, value=state["mode"])
                     metro = ui.switch("Metronome click", value=state["metronome"])
+                    view = ui.switch("3D view", value=state["stage"]).tooltip(
+                        "Turn this off for the flat game if your device feels slow")
                     mode_note = ui.label("").classes("text-xs text-gray-500")
                 legend = ui.row().classes("w-full gap-2 flex-wrap justify-center drop-legend")
 
@@ -123,12 +130,14 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
                         "click", js_handler="() => ukoDrop.play({calibrate: true})").tooltip(
                         "Tap or strum along with 8 clicks so the game can correct for "
                         "your keyboard / microphone delay")
-                canvas = ui.element("canvas").props(
-                    'tabindex=0 role=img aria-label="Chord Drop game. Press F or left arrow for down-strums, '
-                    'J or right arrow for up-strums."').classes("rounded-3xl").style(
-                    "box-shadow:0 10px 30px rgba(60,70,80,.16); touch-action:none")
+                with ui.element("div").classes("drop-screen"):
+                    canvas = ui.element("canvas").props(
+                        'tabindex=0 role=img aria-label="Chord Drop game. Press F or left arrow for down-strums, '
+                        'J or right arrow for up-strums."').classes("rounded-3xl").style(
+                        "box-shadow:0 10px 30px rgba(60,70,80,.16); touch-action:none")
                 best_label = ui.label("").classes("text-sm text-gray-500")
                 results = ui.column().classes("w-full max-w-xl items-stretch")
+                koala3d.credit()
 
     # ------------------------------------------------------------------ logic
     def models():
@@ -186,6 +195,7 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
             "frets": {c: CHORDS_BY_ID[c]["frets"] for c in chords if c in CHORDS_BY_ID},
             "mode": state["mode"],
             "metronome": state["metronome"],
+            "stage": state["stage"],
             "skin": _skin(),
         }
         ui.run_javascript(f"window.ukoDrop && ukoDrop.load({json.dumps(cfg)})")
@@ -228,6 +238,11 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
         state["metronome"] = bool(e.value)
         push_config()
 
+    def on_view(e) -> None:
+        state["stage"] = bool(e.value)
+        set_preference("drop_3d", state["stage"])
+        push_config()
+
     source.on_value_change(on_source)
     song_select.on_value_change(on_song)
     loop_select.on_value_change(on_loop)
@@ -235,6 +250,7 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
     bpm_slider.on("change", lambda e: on_bpm(type("E", (), {"value": int(e.args)})()))
     mode_toggle.on_value_change(on_mode)
     metro.on_value_change(on_metro)
+    view.on_value_change(on_view)
 
     # ------------------------------------------------------ events from game
     def on_done(e) -> None:
@@ -326,6 +342,7 @@ def _skin() -> dict:
     """The koala's outfit and scene from the Koala's Den, for the canvas."""
     outfit = shop.outfit()
     return {"scene": outfit.get("scene"), "uke": shop.UKE_COLOURS.get(outfit.get("uke")),
+            "outfit": {slot: outfit.get(slot) for slot in ("hat", "glasses", "uke")},
             "layer": outfit_layer_svg(outfit)}
 
 

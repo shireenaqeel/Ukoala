@@ -51,3 +51,30 @@ def test_download_stays_small():
     """What Home fetches for the koala, before compression on the wire."""
     size = sum((koala3d.FOLDER / name).stat().st_size for name in ("koala.glb", "ukulele.glb", "koala3d.js"))
     assert size < 4_000_000
+
+
+def test_every_drop_scene_has_a_3d_backdrop():
+    script = (koala3d.FOLDER / "koala3d.js").read_text(encoding="utf-8")
+    for item in shop.CATALOG:
+        if item["slot"] == "scene":
+            assert (koala3d.FOLDER / f"drop-{item['id'].removeprefix('scene_')}.webp").exists(), item["id"]
+            assert item["id"] in script, item["id"]
+
+
+def test_stage_lanes_line_up_with_the_game():
+    """The 3D lanes and strum line must land where chord_drop.js draws its text and reads taps."""
+    import math
+    import re
+
+    root = Path(__file__).parent.parent
+    game = (root / "src/koa/static/chord_drop.js").read_text(encoding="utf-8")
+    stage = (root / "web/koala3d/stage.js").read_text(encoding="utf-8")
+    width, height, hit = map(int, re.search(r"W = (\d+), H = (\d+), HIT_Y = (\d+)", game).groups())
+    lanes = map(int, re.search(r"LANE_X = { D: (\d+), U: (\d+) }", game).groups())
+    x3d = map(float, re.search(r"LANE = { D: ([-.\d]+), U: ([-.\d]+) }", stage).groups())
+    tilt, focal = math.radians(13.1), height / 2 / math.tan(math.radians(22.5))
+    depth = 3.61 * math.cos(tilt) + 2 * math.sin(tilt)
+    drop = 2 * math.cos(tilt) - 3.61 * math.sin(tilt)
+    assert abs(height / 2 + focal * drop / depth - hit) < 6
+    for want, x in zip(lanes, x3d):
+        assert abs(width / 2 + focal * x / depth - want) < 3
