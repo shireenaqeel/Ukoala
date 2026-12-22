@@ -9,7 +9,7 @@ from koa.pages import art, fx
 from koa.data.chords import get_chord
 from koa.data.songs import cumulative_times, primary_line_chords
 from koa.fretboard import render_fretboard
-from koa.pages.common import clamp_bpm, page_header, page_title, tag
+from koa.pages.common import clickable, clamp_bpm, page_header, page_title, tag
 
 
 
@@ -37,7 +37,7 @@ def build_song_list() -> None:
     board = stars.current_board()
 
     with ui.column().classes("w-full max-w-5xl mx-auto items-center gap-4 p-6"):
-        with ui.row().classes("w-full max-w-5xl items-center justify-between no-wrap"):
+        with ui.row().classes("w-full max-w-5xl items-center justify-between"):
             page_title("notes", "Songs", "Play a real song end to end. Lyrics and chords scroll in time.")
             ui.button(
                 "Compose a song", icon="add", on_click=lambda: ui.navigate.to("/composer")
@@ -45,8 +45,8 @@ def build_song_list() -> None:
         with ui.element("div").classes("w-full grid gap-4").style(
                 "grid-template-columns: repeat(auto-fill, minmax(280px, 1fr))"):
             for song in songbook.all_songs():
-                with ui.card().classes("gap-2 p-4 koa-lift cursor-pointer").on(
-                        "click", lambda s=song: ui.navigate.to(f"/song/{s['id']}")):
+                with clickable(ui.card().classes("gap-2 p-4 koa-lift cursor-pointer"),
+                               lambda s=song: ui.navigate.to(f"/song/{s['id']}")):
                     with ui.row().classes("w-full items-center gap-3 no-wrap"):
                         ui.html(song_cover(song["id"]), sanitize=False).classes("koa-art-wrap")
                         with ui.column().classes("gap-0 min-w-0"):

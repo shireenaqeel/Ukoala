@@ -53,7 +53,7 @@ def build_arcade(pattern: str | None = None, bpm: str | None = None) -> None:
             ).props("dense").classes("w-28")
             metronome_switch = ui.switch("Metronome", value=True)
 
-        with ui.row().classes("items-center gap-6"):
+        with ui.row().classes("items-center gap-6 mt-6"):
             ui.label("Tempo")
             bpm_slider = ui.slider(min=40, max=140, value=clamp_bpm(bpm, 40, 140, 80)).props("label-always").classes("w-48")
 

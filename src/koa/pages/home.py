@@ -7,7 +7,7 @@ from nicegui import ui
 from koa import db, gamification, lessons, quests, stars
 from koa.ml import adaptive
 from koa.pages import art, fx
-from koa.pages.common import PAGES, page_header, refresh_hud, squircle
+from koa.pages.common import PAGES, clickable, page_header, refresh_hud, squircle
 from koa.pages.mascot import koala_svg
 
 _HOME_CSS = """
@@ -28,8 +28,21 @@ _HOME_CSS = """
   animation: koa-fade-up .6s ease both .4s; max-width: 220px; }
 .koa-bubble:after { content: ""; position: absolute; right: 22px; bottom: -8px; border: 8px solid transparent;
   border-top-color: #fff; border-bottom: 0; }
-@media (max-width: 760px) { .koa-bubble { display: none; } .koa-hero-content { padding: 26px 22px 64px; }
-  .koa-hero { min-height: 0; } .koa-hero-title { font-size: 34px; } }
+.koa-hero:not(.koa-on-dark) .text-gray-500 { color: var(--ink) !important; }
+.koa-hero-phone { display: none; }
+.koa-home-grid { display: grid; gap: 24px; grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); }
+@media (max-width: 900px) { .koa-home-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .koa-hero { min-height: 0; background: var(--card); }
+  .koa-hero.koa-on-dark { background: #33414E; }
+  .koa-hero-bg:not(.koa-hero-phone) { display: none; }
+  .koa-hero-phone { display: block; position: relative; height: 186px; }
+  .koa-bubble { right: auto; left: 12px; top: 16px; max-width: 128px; padding: 7px 11px; font-size: 13px;
+    line-height: 1.3; }
+  .koa-bubble:after { right: 14px; }
+  .koa-hero-content { padding: 20px 22px 24px; }
+  .koa-hero-title { font-size: 32px; }
+}
 .koa-ring-num { font-family: 'Fraunces', serif; font-size: 34px; line-height: 1; color: var(--ink); }
 .koa-statbox { border-radius: 16px; background: #FAF6EE; padding: 10px 12px; }
 .koa-quest { padding: 16px !important; }
@@ -114,12 +127,11 @@ def build_home() -> None:
 
     with ui.column().classes("w-full max-w-6xl mx-auto gap-7 px-6 pt-6 pb-12"):
         _hero(part, streak)
-        with ui.element("div").classes("w-full grid gap-6").style(
-                "grid-template-columns: repeat(auto-fit, minmax(300px, 1fr))"):
-            with ui.column().classes("gap-6"):
+        with ui.element("div").classes("koa-home-grid w-full"):
+            with ui.column().classes("gap-6 min-w-0"):
                 _player_card(level, streak)
                 _coach_hint()
-            with ui.column().classes("gap-0").style("grid-column: span 2 / auto; min-width: 0"):
+            with ui.column().classes("gap-0 min-w-0"):
                 quest_board()
         _modes()
 
@@ -132,8 +144,12 @@ def _hero(part: str, streak: int) -> None:
     hello, line = _greeting(part, streak)
     night = part == "night"
     ink = "#FFFFFF" if night else "var(--ink)"
-    with ui.element("div").classes("koa-hero w-full koa-fade-up"):
+    with ui.element("div").classes("koa-hero w-full koa-fade-up" + (" koa-on-dark" if night else "")):
         ui.html(hero_scene(part), sanitize=False).classes("koa-hero-bg")
+        # Phones get the right-hand part, with the tree and koala, above the text.
+        phone = hero_scene(part).replace('viewBox="0 0 1100 300"', 'viewBox="520 0 580 300"', 1)
+        ui.html(phone.replace('id="sky"', 'id="sky-phone"').replace("url(#sky)", "url(#sky-phone)"),
+                sanitize=False).classes("koa-hero-bg koa-hero-phone")
         ui.label(_koala_says(plan, streak)).classes("koa-bubble")
         with ui.column().classes("koa-hero-content gap-2"):
             ui.label(hello).classes("koa-eyebrow").style(f"color:{'#F4CF7A' if night else 'var(--slate)'}")
@@ -233,8 +249,8 @@ def _coach_hint() -> None:
     if not recs:
         return
     top = recs[0]
-    with ui.card().classes("w-full p-4 gap-1 koa-lift cursor-pointer").on(
-            "click", lambda: ui.navigate.to("/library")):
+    with clickable(ui.card().classes("w-full p-4 gap-1 koa-lift cursor-pointer"),
+                   lambda: ui.navigate.to("/library")):
         with ui.row().classes("items-center gap-3 no-wrap"):
             squircle("compass", 48)
             with ui.column().classes("gap-0"):
@@ -339,7 +355,7 @@ def _modes() -> None:
                 "grid-template-columns: repeat(auto-fill, minmax(230px, 1fr))"):
             for name in names:
                 path, a, desc = PAGES[name]
-                with ui.card().classes("koa-mode koa-lift gap-3").on("click", lambda p=path: ui.navigate.to(p)):
+                with clickable(ui.card().classes("koa-mode koa-lift gap-3"), lambda p=path: ui.navigate.to(p)):
                     with ui.row().classes("items-center gap-3 no-wrap"):
                         squircle(a, 56)
                         with ui.column().classes("gap-0"):

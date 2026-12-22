@@ -4,13 +4,13 @@ from nicegui import ui
 
 from koa import db, gamification, shop, stars
 from koa.pages import art, fx
-from koa.pages.common import page_header, refresh_hud, squircle
+from koa.pages.common import clickable, page_header, refresh_hud, squircle
 from koa.pages.mascot import koala_svg
 
 _DEN_CSS = """
 .den-hero { position: relative; overflow: hidden; border-radius: 28px; box-shadow: var(--shadow-2);
-  background: radial-gradient(420px 260px at 22% 70%, #F6E7C9 0%, rgba(246,231,201,0) 70%),
-              linear-gradient(160deg, #6E5A44 0%, #8A6E52 55%, #A2845F 100%); }
+  background: radial-gradient(340px 240px at 16% 75%, #F6E7C9 0%, rgba(246,231,201,0) 70%),
+              linear-gradient(160deg, #6E5A44 0%, #7D6349 60%, #8A6E52 100%); }
 .den-hollow { position: absolute; left: 28px; bottom: -40px; width: 300px; height: 300px; border-radius: 50% 50% 0 0;
   background: radial-gradient(ellipse at 50% 70%, #F7EBD3 0%, #EAD5AE 60%, #D9BE91 100%);
   box-shadow: inset 0 10px 30px rgba(90,64,40,.35); }
@@ -21,8 +21,16 @@ _DEN_CSS = """
   .den-hero-row { flex-direction: column-reverse !important; align-items: stretch !important; padding: 22px 20px 0 !important; }
   .den-hero-row .den-koala { width: 100% !important; }
   .den-hero-row > .q-column, .den-hero-row > div:last-child { padding-bottom: 0 !important; }
-  .den-hollow { left: 50%; transform: translateX(-50%); width: 270px; height: 250px; }
+  .den-hollow { left: 50%; transform: translateX(-50%); width: 230px; height: 200px; }
+  .den-hero { background: radial-gradient(300px 200px at 50% 100%, #F6E7C9 0%, rgba(246,231,201,0) 70%),
+    linear-gradient(160deg, #6E5A44 0%, #7D6349 100%); }
+  .den-slots .q-btn { padding: 4px 10px; font-size: 13px; }
+  .den-koala svg { height: 160px; width: auto; }
 }
+.den-grid { display: grid; width: 100%; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+@media (max-width: 760px) { .den-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } }
+.den-slots { max-width: 100%; overflow-x: auto; }
+.den-locked > .nicegui-html { opacity: .5; }
 .den-item { padding: 14px !important; }
 .den-item.worn { outline: 3px solid var(--honey); outline-offset: -3px; }
 .den-price { display: inline-flex; align-items: center; gap: 4px; }
@@ -109,7 +117,7 @@ def build_den() -> None:
                                 art.icon(name, 26)
                                 ui.label(text)
                     ui.label("Earn leaves by practising, finishing daily quests, levelling up, and collecting "
-                             "badges and stars.").classes("text-sm").style("color:#E6D6BD")
+                             "badges and stars.").classes("text-sm").style("color:#FBF3E4")
 
     def buy(item_id: str) -> None:
         ok, msg = shop.buy(item_id, shop_ctx())
@@ -133,13 +141,17 @@ def build_den() -> None:
         refresh_hud()
 
     def _shop(ctx: dict, outfit: dict) -> None:
-        for slot, name in [("hat", "hat"), ("glasses", "glasses"), ("uke", "uke"), ("scene", "scene"),
-                           ("extra", "ice")]:
+        def pick(slot: str) -> None:
+            state["slot"] = slot
+            den.refresh()
+
+        ui.toggle({"hat": "Hats", "glasses": "Glasses", "uke": "Ukulele", "scene": "Scenes", "extra": "Extras"},
+                  value=state["slot"], on_change=lambda e: pick(e.value)).props("unelevated").classes("den-slots")
+        for slot, name in [(state["slot"], {"extra": "ice"}.get(state["slot"], state["slot"]))]:
             with ui.row().classes("items-center gap-3 mt-4 mb-2"):
                 art.icon(name, 30)
                 ui.label(shop.SLOT_NAMES[slot]).classes("koa-section text-2xl")
-            with ui.element("div").classes("w-full grid gap-4").style(
-                    "grid-template-columns: repeat(auto-fill, minmax(170px, 1fr))"):
+            with ui.element("div").classes("den-grid"):
                 for item in [i for i in shop.CATALOG if i["slot"] == slot]:
                     _item_card(item, ctx, outfit)
 
@@ -147,8 +159,8 @@ def build_den() -> None:
         have = item["id"] in ctx["owned"] and not item.get("consumable")
         worn = outfit.get(item["slot"]) == item["id"]
         locked = not shop.is_unlocked(item, ctx)
-        with ui.card().classes("den-item items-center gap-1 koa-lift" + (" worn" if worn else "")).style(
-                "opacity:.62" if locked else ""):
+        with ui.card().classes("den-item items-center gap-1 koa-lift" + (" worn" if worn else "")
+                               + (" den-locked" if locked else "")):
             if item["slot"] == "scene":
                 ui.html(scene_svg(item["id"]), sanitize=False).classes("den-scene")
             elif item["slot"] in ("hat", "glasses", "uke"):
@@ -198,8 +210,8 @@ def build_den() -> None:
                     "grid-template-columns: repeat(auto-fill, minmax(220px, 1fr))"):
                 for item, n in sorted(items, key=lambda kv: -kv[1]):
                     hint, link = stars.next_step(item, n)
-                    with ui.card().classes("p-4 gap-1 cursor-pointer koa-lift").on(
-                            "click", lambda link=link: ui.navigate.to(link)):
+                    with clickable(ui.card().classes("p-4 gap-1 cursor-pointer koa-lift"),
+                                   lambda link=link: ui.navigate.to(link)):
                         ui.label(stars.label(item)).classes("font-extrabold")
                         art.stars_row(n, 24)
                         ui.label(("Next: " if n < 3 else "") + art.plain(hint)).classes("text-xs text-gray-500")
@@ -208,8 +220,7 @@ def build_den() -> None:
         earned = gamification.earned_badge_ids(gamification.build_snapshot())
         ui.label(f"{len(earned)} of {len(gamification.BADGES)} badges. Each one is worth "
                  f"{gamification.BADGE_LEAVES} leaves.").classes("text-gray-500 mt-2")
-        with ui.element("div").classes("w-full grid gap-4 mt-3").style(
-                "grid-template-columns: repeat(auto-fill, minmax(170px, 1fr))"):
+        with ui.element("div").classes("den-grid mt-3"):
             for badge in gamification.BADGES:
                 has = badge["id"] in earned
                 with ui.card().classes("items-center gap-1 p-4 koa-lift"):
@@ -217,7 +228,7 @@ def build_den() -> None:
                     ui.label(badge["name"]).classes("font-extrabold text-center" + ("" if has else " text-gray-500"))
                     ui.label(badge["desc"]).classes("text-xs text-gray-500 text-center")
 
-    state = {"tab": "shop"}
+    state = {"tab": "shop", "slot": "hat"}
     den()
 
 

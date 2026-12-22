@@ -22,6 +22,26 @@ _JS = Path(__file__).resolve().parent.parent / "static" / "chord_drop.js"
 _LOOPS = {"-".join(d["chords"]): d["label"] for d in DRILLS}
 
 
+_DROP_CSS = """
+.drop-legend svg { width: 100%; height: auto; }
+.drop-layout { display: grid; width: 100%; gap: 24px; align-items: start; grid-template-columns: 320px minmax(0, 1fr); }
+.drop-phone { display: none !important; }
+@media (max-width: 760px) {
+  .drop-layout { grid-template-columns: minmax(0, 1fr); }
+  .drop-phone { display: inline-flex !important; }
+  .drop-side { display: contents; }
+  .drop-game { order: 0; }
+  .drop-legend { order: 1; }
+  .drop-settings { position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 70; max-height: 82vh;
+    overflow-y: auto; border-radius: 26px 26px 0 0 !important; box-shadow: 0 -12px 40px rgba(51,65,78,.3) !important;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom)) !important; transform: translateY(105%);
+    visibility: hidden; transition: transform .28s ease, visibility .28s; }
+  .drop-settings.open { transform: none; visibility: visible; }
+  .drop-shade { position: fixed; inset: 0; z-index: 65; background: rgba(51,65,78,.4); }
+}
+"""
+
+
 def _script_tag() -> str:
     version = int(_JS.stat().st_mtime) if _JS.exists() else 0
     return f'<script src="/static/chord_drop.js?v={version}"></script>'
@@ -31,7 +51,7 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
                bpm: str | None = None, mode: str | None = None) -> None:
     page_header("/drop")
     ui.add_head_html(_script_tag())
-    ui.add_css(".drop-legend svg { width: 100%; height: auto; }")
+    ui.add_css(_DROP_CSS)
 
     loop_ok = loop in _LOOPS or (loop and all(get_chord(c) for c in loop.split("-")))
     state = {
@@ -52,14 +72,22 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
     with ui.column().classes("w-full max-w-6xl mx-auto gap-4 p-6"):
         with ui.row().classes("w-full items-end justify-between flex-wrap gap-2"):
             page_title("drop", "Chord Drop",
-                       "Leaves fall in time with the strums. Coloured bands show which chord to hold, and "
-                       "the NEXT card shows the change coming. Tap along, or switch to Play my uke and "
-                       "strum your real ukulele.")
+                       "Strum as each leaf lands. The coloured bands show which chord to hold.")
 
-        with ui.row().classes("w-full gap-6 items-start flex-wrap"):
+        def show_settings(is_open: bool) -> None:
+            """Phones only: slide the settings panel up or away."""
+            settings.classes(add="open" if is_open else "", remove="" if is_open else "open")
+            shade.set_visibility(is_open)
+
+        shade = ui.element("div").classes("drop-shade drop-phone").on("click", lambda: show_settings(False))
+        shade.set_visibility(False)
+        with ui.element("div").classes("drop-layout"):
             # ---------------------------------------------------------- settings
-            with ui.column().classes("w-80 gap-3"):
-                with ui.card().classes("w-full gap-3 p-4"):
+            with ui.column().classes("drop-side gap-3"):
+                with ui.card().classes("drop-settings w-full gap-3 p-4") as settings:
+                    with ui.row().classes("drop-phone w-full items-center justify-between"):
+                        ui.label("Song and settings").classes("koa-section")
+                        ui.button("Done", on_click=lambda: show_settings(False)).props("unelevated")
                     source = ui.toggle({"song": "Song", "loop": "Chord loop"}, value=state["source"])
                     song_select = ui.select(
                         {s["id"]: f"{s['title']} ({'/'.join(s['chords_used'])})" for s in SONGS},
@@ -80,10 +108,9 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
                 legend = ui.row().classes("w-full gap-2 flex-wrap justify-center drop-legend")
 
             # -------------------------------------------------------------- game
-            with ui.column().classes("flex-1 min-w-[320px] items-center gap-3"):
-                canvas = ui.element("canvas").props("tabindex=0").classes("rounded-3xl").style(
-                    "box-shadow:0 10px 30px rgba(60,70,80,.16); outline:none; touch-action:none"
-                )
+            with ui.column().classes("drop-game min-w-0 items-center gap-3"):
+                ui.button("Song and settings", icon="tune", on_click=lambda: show_settings(True)).props(
+                    "outline").classes("drop-phone w-full")
                 with ui.row().classes("gap-2 flex-wrap justify-center"):
                     ui.button("Play", icon="play_arrow").props("size=lg unelevated").on(
                         "click", js_handler="() => ukoDrop.play()")
@@ -96,6 +123,10 @@ def build_drop(song: str | None = None, loop: str | None = None, difficulty: str
                         "click", js_handler="() => ukoDrop.play({calibrate: true})").tooltip(
                         "Tap or strum along with 8 clicks so the game can correct for "
                         "your keyboard / microphone delay")
+                canvas = ui.element("canvas").props(
+                    'tabindex=0 role=img aria-label="Chord Drop game. Press F or left arrow for down-strums, '
+                    'J or right arrow for up-strums."').classes("rounded-3xl").style(
+                    "box-shadow:0 10px 30px rgba(60,70,80,.16); touch-action:none")
                 best_label = ui.label("").classes("text-sm text-gray-500")
                 results = ui.column().classes("w-full max-w-xl items-stretch")
 

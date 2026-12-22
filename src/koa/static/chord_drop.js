@@ -128,7 +128,8 @@
     canvas.width = W * dpr;
     canvas.height = H * dpr;
     canvas.style.width = "100%";
-    canvas.style.maxWidth = W + "px";
+    // Never taller than the window, so the whole game stays in view.
+    canvas.style.maxWidth = `min(${W}px, max(300px, calc((100vh - 270px) * ${W / H})))`;
     ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawIdle();
@@ -443,7 +444,7 @@
 
   // Scenes bought in the Koala's Den. ink/sub = text colours that read on that sky.
   const SCENES = {
-    scene_meadow: { sky: ["#E6EDF3", "#F3EBDD", "#E9DCC4"], hills: "rgba(143,166,140,.35)", ink: "#3E5C78", sub: "#857b6c" },
+    scene_meadow: { sky: ["#E6EDF3", "#F3EBDD", "#E9DCC4"], hills: "rgba(143,166,140,.35)", ink: "#3E5C78", sub: "#6B6152" },
     scene_beach: { sky: ["#F7C59F", "#F4A988", "#EBD3A2"], hills: "rgba(94,143,184,.45)", ink: "#7A3E2E", sub: "#8E5A44", sun: "#FCE38A" },
     scene_campfire: { sky: ["#2B3350", "#46406A", "#5C4A3A"], hills: "rgba(30,34,52,.7)", ink: "#F8E7C8", sub: "#D9C6A5", stars: 30, glow: "rgba(242,153,74,.35)" },
     scene_stars: { sky: ["#141B33", "#26305A", "#3A3F6E"], hills: "rgba(14,18,36,.75)", ink: "#EAF0FF", sub: "#B9C3E6", stars: 90, moon: true },
@@ -616,9 +617,10 @@
     const strings = ["G", "C", "E", "A"];
     const sw = 14 * scale, fh = 16 * scale;
     ctx.fillStyle = "rgba(253,251,246,.92)";
-    roundRect(x - 10, yy - 34, sw * 3 + 20, fh * 4 + 52, 12);
+    const cardW = Math.max(sw * 3 + 20, 76);
+    roundRect(x + sw * 1.5 - cardW / 2, yy - 34, cardW, fh * 4 + 52, 12);
     ctx.fill();
-    ctx.fillStyle = "#857b6c";
+    ctx.fillStyle = "#6B6152";
     ctx.font = "bold 11px Nunito, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(label, x + sw * 1.5, yy - 20);
@@ -663,7 +665,7 @@
     drawChordDiagram(segs[cur].chord, W - 96, 120, 1.0, now < chart.count_in ? "FIRST" : "NOW");
     if (cur + 1 < segs.length && now >= chart.count_in - chart.beat * 2) {
       const beatsAway = Math.max(0, Math.ceil((segs[cur + 1].start - now) / chart.beat));
-      drawChordDiagram(segs[cur + 1].chord, W - 96, 265, 0.85, "NEXT · " + beatsAway + " beat" + (beatsAway === 1 ? "" : "s"));
+      drawChordDiagram(segs[cur + 1].chord, W - 96, 265, 0.85, "NEXT IN " + beatsAway);
     }
     // count-in
     if (G && now < chart.count_in && now > -0.2) {

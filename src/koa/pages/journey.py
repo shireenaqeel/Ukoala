@@ -16,7 +16,7 @@ from koa.data import curriculum
 from koa.data.songs import SONGS, SONGS_BY_ID
 from koa.ml import personal
 from koa.pages import art, fx
-from koa.pages.common import page_header, page_title, squircle
+from koa.pages.common import clickable, page_header, page_title, squircle
 from koa.pages.insights import coach_pick_card, insights_panel
 from koa.pages.mascot import koala_svg
 from koa.pages.mic import record_chord
@@ -64,6 +64,13 @@ _CSS = """
 .jr-tip { background: #EEF1F3; border-radius: 16px; padding: 10px 14px; }
 .jr-task-done .jr-task-label { text-decoration: line-through; opacity: .55; }
 .jr-plan-card { cursor: pointer; }
+.jr-start { display: flex; align-items: center; gap: 24px; width: 100%%; }
+.jr-worlds { display: grid; width: 100%%; gap: 14px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.jr-world { position: relative; border-radius: 20px; padding: 18px 16px; min-height: 150px; display: flex;
+  flex-direction: column; gap: 4px; box-shadow: var(--shadow-1); color: var(--ink); }
+.jr-world-n { position: absolute; top: 12px; right: 14px; font-weight: 800; font-size: 13px; }
+@media (max-width: 760px) { .jr-worlds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jr-start { flex-direction: column; text-align: center; gap: 8px; } .jr-start svg { height: 120px; width: auto; } }
 .jr-tuned { font-size: 11px; color: #4E6E8E; background: rgba(78,110,142,.10);
   border-radius: 8px; padding: 2px 8px 2px 4px; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; }
 """ % {"w": MAP_WIDTH}
@@ -366,9 +373,10 @@ def build_journey() -> None:
                     cls += " jr-boss"
                 if days[i]["kind"] == "practice":
                     cls += " jr-practice"
-                with ui.element("div").classes(f"{cls} jr-node-{i}").style(
-                    f"left:{node['x']}px;top:{node['y']}px"
-                ).on("click", lambda i=i: open_day(i)):
+                node_el = ui.element("div").classes(f"{cls} jr-node-{i}").style(
+                    f"left:{node['x']}px;top:{node['y']}px")
+                with clickable(node_el, lambda i=i: open_day(i),
+                               f"Day {i + 1}: {art.plain(days[i]['title'])} ({state})"):
                     if days[i]["kind"] == "practice" and state == "locked":
                         art.icon("review", 26)
                     else:
@@ -458,16 +466,27 @@ def _sync_auto_ticks(plan: dict, models: dict) -> None:
 
 
 def _empty_state() -> None:
-    with ui.column().classes("w-full max-w-3xl mx-auto items-center gap-4 p-6"):
-        ui.html(koala_svg(150), sanitize=False).classes("koala-bob")
-        ui.label("Your ukulele journey starts here").classes("text-4xl text-center")
-        ui.label(
-            "Pick a plan and follow one short lesson a day. Each day is a level on the map — "
-            "clear it to move the koala forward."
-        ).classes("text-gray-500 text-center")
-        ui.button("Choose a plan", icon="map", on_click=lambda: ui.navigate.to("/plans")).props(
-            "size=lg"
-        )
+    today = date.today().isoformat()
+    with ui.column().classes("w-full max-w-5xl mx-auto gap-6 p-6"):
+        with ui.element("div").classes("jr-start"):
+            ui.html(koala_svg(150), sanitize=False).classes("koala-bob")
+            with ui.column().classes("gap-2 min-w-0"):
+                ui.label("Your ukulele journey starts here").classes("text-4xl")
+                ui.label("Pick a plan and follow one short lesson a day. Each day is a level on the map. "
+                         "Clear it to move the koala forward.").classes("text-gray-500")
+        _course_cards(lambda: today)
+        with ui.row().classes("w-full items-center justify-between gap-3"):
+            ui.label("Got one song in mind? Learn it in a set number of days.").classes("text-gray-500")
+            ui.button("Set up a song quest", icon="music_note",
+                      on_click=lambda: ui.navigate.to("/plans")).props("outline")
+        ui.label("Where you'll go").classes("koa-section")
+        with ui.element("div").classes("jr-worlds"):
+            for i, world in enumerate(curriculum.WORLDS):
+                with ui.element("div").classes("jr-world").style(f"background:{world['bg']}"):
+                    ui.label(str(i + 1)).classes("jr-world-n")
+                    art.icon(art.WORLD_ART.get(world["name"], "notes"), 52)
+                    ui.label(world["name"]).classes("font-extrabold leading-tight")
+                    ui.label(world["subtitle"]).classes("text-sm")
 
 
 # --------------------------------------------------------------------------- #
@@ -482,6 +501,29 @@ def course_summary(days: list[dict]) -> dict:
         "songs": len(songs),
         "avg_minutes": round(sum(minutes) / len(minutes)) if minutes else 0,
     }
+
+
+def _course_cards(start_date) -> None:
+    """The two beginner courses. ``start_date`` is called when one is chosen."""
+    with ui.row().classes("w-full gap-4 items-stretch flex-wrap"):
+        for total, blurb in [
+            (30, "The full beginner path at a brisk pace. Best if you can play most days."),
+            (45, "Same lessons with a practice day after every two — more time for chords "
+                 "to stick. Recommended for complete beginners."),
+        ]:
+            summary = course_summary(lessons.build_course(total))
+            with ui.card().classes("flex-1 min-w-[260px] gap-2 p-5 koa-lift"):
+                with ui.row().classes("items-center gap-3"):
+                    squircle("island" if total == 30 else "hills", 52)
+                    ui.label(f"{total}-Day Journey").classes("text-2xl")
+                ui.label(blurb).classes("text-sm text-gray-500")
+                ui.label(
+                    f"{summary['chords']} chords · {summary['songs']} songs · "
+                    f"~{summary['avg_minutes']} min/day · 4 worlds"
+                ).classes("text-sm font-semibold")
+                ui.space()
+                ui.button(f"Start {total}-day plan",
+                          on_click=lambda total=total: _start_course(total, start_date())).props("unelevated")
 
 
 def _start_course(total: int, start: str) -> None:
@@ -510,27 +552,7 @@ def build_plans() -> None:
                    "tempo already set. Tick it off when you're done.")
         start_input = ui.input("Start date", value=today).props("type=date dense").classes("w-48")
 
-        with ui.row().classes("w-full gap-4 items-stretch flex-wrap"):
-            for total, blurb in [
-                (30, "The full beginner path at a brisk pace. Best if you can play most days."),
-                (45, "Same lessons with a practice day after every two — more time for chords "
-                     "to stick. Recommended for complete beginners."),
-            ]:
-                summary = course_summary(lessons.build_course(total))
-                with ui.card().classes("flex-1 min-w-[260px] gap-2 p-5 koa-lift"):
-                    with ui.row().classes("items-center gap-3"):
-                        squircle("island" if total == 30 else "hills", 52)
-                        ui.label(f"{total}-Day Journey").classes("text-2xl")
-                    ui.label(blurb).classes("text-sm text-gray-500")
-                    ui.label(
-                        f"{summary['chords']} chords · {summary['songs']} songs · "
-                        f"~{summary['avg_minutes']} min/day · 4 worlds"
-                    ).classes("text-sm font-semibold")
-                    ui.space()
-                    ui.button(
-                        f"Start {total}-day plan",
-                        on_click=lambda total=total: _start_course(total, start_input.value or today),
-                    ).props("unelevated")
+        _course_cards(lambda: start_input.value or today)
 
         with ui.card().classes("w-full gap-3 p-5"):
             with ui.row().classes("items-center gap-3"):

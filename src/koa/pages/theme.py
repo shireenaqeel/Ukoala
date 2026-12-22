@@ -8,7 +8,7 @@ ACCENT = "#CDA349"     # warm honey
 
 _CSS = """
 :root {
-  --ink: #33414E; --ink-soft: #6B6152; --muted: #8E8473;
+  --ink: #33414E; --ink-soft: #6B6152; --muted: #6F6656;
   --paper: #FBF7EF; --card: #FDFBF6; --sand: #F1E7D3; --line: rgba(78,110,142,.12);
   --slate: #4E6E8E; --slate-l: #8FB0CC; --slate-d: #3A5571;
   --euc: #6E9488; --euc-l: #A9C7B8; --euc-d: #4F7568;
@@ -32,8 +32,10 @@ html, body {
 h1, h2, h3, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .koa-display {
   font-family: 'Fraunces', Georgia, serif; letter-spacing: .2px; color: var(--ink);
 }
-.text-gray-500 { color: #857b6c !important; }
-.text-gray-400 { color: #a49a89 !important; }
+.text-gray-500 { color: #6B6152 !important; }
+.text-gray-400 { color: #746A5A !important; }
+.koa-on-dark .text-gray-500 { color: #E6E9F2 !important; }
+:focus-visible { outline: 3px solid var(--slate); outline-offset: 3px; }
 .text-primary { color: var(--slate) !important; }
 
 /* ---- surfaces ---------------------------------------------------------- */
@@ -66,10 +68,12 @@ h1, h2, h3, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .koa-display 
 .koa-navlinks { min-width: 0; }
 @media (max-width: 760px) {
   .koa-nav { padding: 6px 10px !important; row-gap: 6px !important; }
-  .koa-navlinks { width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap !important; }
-  .koa-navlinks::-webkit-scrollbar { display: none; }
-  .koa-navbtn { white-space: nowrap; flex-shrink: 0; }
-  .koa-brand { flex-shrink: 0; margin-right: 4px !important; }
+  .koa-nav { flex-wrap: nowrap !important; }
+  .koa-navlinks > .koa-navbtn { display: none; }
+  .koa-brand { flex-shrink: 0; margin-right: 0 !important; }
+  .koa-stat-scroll { display: none !important; }
+  .koa-stat { padding: 3px 9px 3px 5px !important; }
+  .nicegui-content { padding-bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
   .koa-brand .q-label, .koa-brand > div:last-child { display: none; }
   .koa-stat { padding: 3px 9px 3px 5px; }
 }
@@ -87,6 +91,18 @@ h1, h2, h3, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .koa-display 
   text-decoration: none; box-shadow: 0 1px 2px rgba(51,65,78,.05); transition: transform .15s ease; }
 .koa-stat:hover { transform: translateY(-1px); }
 .koa-stat:hover .koa-art { transform: scale(1.15) rotate(-6deg); }
+
+/* ---- phone tab bar ---------------------------------------------------- */
+.koa-tabbar { display: none; }
+@media (max-width: 760px) {
+  .koa-tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: rgba(253,251,246,.96);
+    backdrop-filter: blur(14px); border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(51,65,78,.08); }
+  .koa-tab { flex: 1; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 2px; border-radius: 14px; font-size: 12px; font-weight: 800; color: var(--ink-soft);
+    text-decoration: none; cursor: pointer; }
+  .koa-tab.active { background: rgba(78,110,142,.12); color: var(--slate-d); }
+}
 
 /* ---- page title ---------------------------------------------------------- */
 .koa-squircle { display: inline-flex; align-items: center; justify-content: center; border-radius: 30%;
@@ -135,6 +151,13 @@ h1, h2, h3, .text-2xl, .text-3xl, .text-4xl, .text-5xl, .text-6xl, .koa-display 
 .koa-toast .koa-art { animation: koa-pop .6s cubic-bezier(.3,1.8,.5,1) both .1s; }
 @keyframes koa-toast-in { from { opacity: 0; transform: translateX(40px) scale(.95); } to { opacity: 1; transform: none; } }
 @keyframes koa-toast-out { to { opacity: 0; transform: translateX(40px); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    animation-delay: 0s !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+@media (max-width: 760px) {
+  .koa-page-title { font-size: 30px; }
+}
 @keyframes koa-pop { from { transform: scale(.3) rotate(-25deg); } to { transform: none; } }
 """
 

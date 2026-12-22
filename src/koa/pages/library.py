@@ -9,6 +9,18 @@ from koa.fretboard import render_fretboard
 from koa.ml.personal import chord_item
 from koa.pages.common import page_header, page_title, tag
 
+_LIBRARY_CSS = """
+.lib-grid { display: grid; width: 100%; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.lib-card svg { max-width: 100%; height: auto; }
+@media (max-width: 760px) {
+  .lib-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .lib-card { padding: 12px !important; }
+  .lib-fingers, .lib-full { display: none; }
+  .lib-card .fret { width: 118px; }
+  .lib-actions { gap: 0; flex-wrap: nowrap; } .lib-actions .q-toggle__label { font-size: 13px; padding-left: 4px; }
+}
+"""
+
 _audio_cache: dict[str, bytes] = {}
 
 
@@ -22,31 +34,34 @@ def chord_audio(chord_id: str):
     return Response(content=_audio_cache[chord_id], media_type="audio/wav")
 
 
-def chord_card(chord: dict, learned: set[str], on_change) -> None:
-    with ui.card().classes("w-64 items-center gap-2"):
+def chord_card(chord: dict, learned: set[str], on_change):
+    with ui.card().classes("lib-card items-center gap-2") as card:
         with ui.row().classes("w-full items-center justify-between"):
             ui.label(chord["name"]).classes("text-2xl font-bold")
             tag(chord["difficulty"], chord["difficulty"])
-        ui.label(chord["full_name"]).classes("text-sm text-gray-500 -mt-2")
+        ui.label(chord["full_name"]).classes("text-sm text-gray-500 -mt-2 lib-full")
 
-        ui.html(render_fretboard(chord))
+        ui.html(render_fretboard(chord)).classes("fret")
 
-        with ui.column().classes("gap-0 items-center"):
+        with ui.column().classes("gap-0 items-center lib-fingers"):
             for line in fingering_text(chord):
                 ui.label(line).classes("text-xs text-gray-500")
 
         audio = ui.audio(f"/audio/chord/{chord['id']}").props("preload=none").classes("hidden")
-        with ui.row().classes("w-full items-center justify-between"):
-            ui.button(icon="play_arrow", on_click=audio.play).props("round flat").tooltip("Hear it")
+        with ui.row().classes("lib-actions w-full items-center justify-between mt-auto"):
+            ui.button(icon="play_arrow", on_click=audio.play).props(
+                f'round flat aria-label="Hear {chord["name"]}"').tooltip("Hear it")
             ui.switch(
                 "Learned",
                 value=chord["id"] in learned,
                 on_change=lambda e, cid=chord["id"]: on_change(cid, e.value),
-            )
+            ).props("dense")
+    return card
 
 
 def build_library() -> None:
     page_header("/library")
+    ui.add_css(_LIBRARY_CSS)
     learned = db.get_learned()
 
     with ui.column().classes("w-full max-w-6xl mx-auto items-center gap-4 p-6"):
@@ -69,6 +84,15 @@ def build_library() -> None:
 
         refresh_counter()
 
-        with ui.row().classes("w-full justify-center gap-4 flex-wrap"):
+        cards = {}
+
+        def show(which: str) -> None:
+            known = db.get_learned()
+            for chord_id, card in cards.items():
+                card.set_visibility(which == "all" or (chord_id in known) == (which == "learned"))
+
+        ui.toggle({"all": "All", "todo": "To learn", "learned": "Learned"}, value="all",
+                  on_change=lambda e: show(e.value)).props("unelevated")
+        with ui.element("div").classes("lib-grid"):
             for chord in CHORDS:
-                chord_card(chord, learned, on_change)
+                cards[chord["id"]] = chord_card(chord, learned, on_change)

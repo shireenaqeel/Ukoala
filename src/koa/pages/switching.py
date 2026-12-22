@@ -99,7 +99,7 @@ def build_switching(
             switch_btn = ui.button("Switched", on_click=lambda: on_switch()).props(
                 "size=lg color=secondary"
             )
-        with ui.row().classes("items-center gap-6"):
+        with ui.row().classes("items-center gap-6 mt-6"):
             ui.label("Tempo")
             bpm_slider = ui.slider(min=40, max=160, value=clamp_bpm(bpm, 40, 160, 70)).props("label-always").classes("w-48")
             metronome_switch = ui.switch("Metronome", value=True)

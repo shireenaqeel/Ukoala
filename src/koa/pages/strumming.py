@@ -61,7 +61,7 @@ def build_strumming(
 
         with ui.row().classes("items-center gap-4"):
             play_btn = ui.button("Play", on_click=lambda: toggle()).props("size=lg")
-        with ui.row().classes("items-center gap-4"):
+        with ui.row().classes("items-center gap-4 mt-6"):
             ui.label("Tempo")
             bpm_slider = ui.slider(min=40, max=160, value=clamp_bpm(bpm, 40, 160, 80)).props("label-always").classes("w-48")
 

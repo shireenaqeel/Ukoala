@@ -71,20 +71,53 @@ def page_title(name: str, title: str, subtitle: str = "", eyebrow: str = "") -> 
                 ui.label(subtitle).classes("text-gray-500")
 
 
+def clickable(element, handler, label: str = ""):
+    """Make a card act like a link for the keyboard and screen readers too."""
+    element.props("tabindex=0 role=link")
+    if label:
+        element.props["aria-label"] = label
+    element.on("click", handler).on("keydown.enter", handler)
+    return element
+
+
+def _menu_items(items: list, active_path: str) -> None:
+    for text, path, a, desc in items:
+        with ui.menu_item(on_click=lambda p=path: ui.navigate.to(p)):
+            with ui.row().classes("items-center gap-3 no-wrap"):
+                squircle(a, 40, 28)
+                with ui.column().classes("gap-0"):
+                    ui.label(text).classes("font-bold" + (" text-primary" if path == active_path else ""))
+                    ui.label(desc).classes("koa-menu-desc")
+
+
 def _menu(label: str, name: str, items: list, active_path: str) -> None:
     active = any(path == active_path for _, path, _, _ in items)
-    with ui.element("div").classes("koa-navbtn" + (" active" if active else "")):
+    with ui.element("div").classes("koa-navbtn" + (" active" if active else "")).props(
+            "tabindex=0 role=button aria-haspopup=menu"):
         art.icon(name, 22)
         ui.label(label)
         ui.icon("expand_more", size="18px").classes("-ml-1 opacity-60")
         with ui.menu().classes("koa-menu").props("transition-show=jump-down transition-hide=jump-up"):
-            for text, path, a, desc in items:
-                with ui.menu_item(on_click=lambda p=path: ui.navigate.to(p)):
-                    with ui.row().classes("items-center gap-3 no-wrap"):
-                        squircle(a, 40, 28)
-                        with ui.column().classes("gap-0"):
-                            ui.label(text).classes("font-bold" + (" text-primary" if path == active_path else ""))
-                            ui.label(desc).classes("koa-menu-desc")
+            _menu_items(items, active_path)
+
+
+def _tab_bar(active_path: str) -> None:
+    """Phones: every page within two taps, at the bottom where thumbs are."""
+    with ui.element("nav").classes("koa-tabbar").props('aria-label="Main"'):
+        for label, name, path in [("Home", "home", "/"), ("Journey", "map", "/journey")]:
+            with ui.link(target=path).classes("koa-tab" + (" active" if path == active_path else "")):
+                art.icon(name, 24)
+                ui.label(label)
+        for label, name, items in [("Play", "drop", _PLAY[1:]), ("Practise", "chords", _PRACTISE),
+                                   ("You", "koala", _YOU)]:
+            active = any(path == active_path for _, path, _, _ in items)
+            with ui.element("div").classes("koa-tab" + (" active" if active else "")).props(
+                    "tabindex=0 role=button aria-haspopup=menu"):
+                art.icon(name, 24)
+                ui.label(label)
+                with ui.menu().classes("koa-menu").props(
+                        'anchor="top middle" self="bottom middle" :offset="[0, 10]"'):
+                    _menu_items(items, active_path)
 
 
 def _link(label: str, path: str, name: str, active_path: str) -> None:
@@ -112,7 +145,8 @@ def page_header(active_path: str) -> None:
         def hud() -> None:
             with ui.row().classes("items-center gap-2"):
                 for name, text, tip, link in hud_items():
-                    with ui.link(target=link).classes("koa-stat"):
+                    with ui.link(target=link).classes(f"koa-stat koa-stat-{name}") as chip:
+                        chip.props["aria-label"] = tip
                         art.icon(name, 24)
                         ui.label(text)
                         ui.tooltip(tip)
@@ -121,6 +155,7 @@ def page_header(active_path: str) -> None:
             hud()
             _account_menu()
         ui.context.client.koa_refresh_hud = hud.refresh
+    _tab_bar(active_path)
 
 
 def _account_menu() -> None:
@@ -129,7 +164,8 @@ def _account_menu() -> None:
     user = session.current_user() if accounts.enabled() else None
     if not user:
         return
-    with ui.button().props("flat round dense").classes("koa-account").mark("account-menu"):
+    with ui.button().props("flat round dense").classes("koa-account").props(
+            'aria-label="Account"').mark("account-menu"):
         art.icon("koala", 30)
         with ui.menu().classes("koa-menu").props("anchor='bottom right' self='top right'"):
             ui.label(f"Signed in as {user['username']}").classes("px-4 pt-3 pb-1 text-xs text-gray-500")
