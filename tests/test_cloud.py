@@ -154,6 +154,14 @@ def test_unreachable_database_gives_a_friendly_login_error(clean, monkeypatch):
     assert "secret" not in repr(exc.value.__cause__)
 
 
+def test_failure_reason_is_logged_without_secrets(clean, monkeypatch, caplog):
+    monkeypatch.setenv("DATABASE_URL", " postgresql://someone:secret@127.0.0.1:1/x\n")
+    with pytest.raises(cloud.Unavailable, match="connection refused"):
+        cloud.find_account("username", "koala")
+    assert "connection refused" in caplog.text
+    assert "secret" not in caplog.text and "someone" not in caplog.text
+
+
 # --- with a real Postgres -------------------------------------------------------------
 
 @pytest.fixture

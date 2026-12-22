@@ -58,11 +58,34 @@ class UsernameTaken(ValueError):
     pass
 
 
+def _url() -> str:
+    # A pasted value easily picks up a stray space or line break.
+    return os.environ.get("DATABASE_URL", "").strip()
+
+
 def enabled() -> bool:
-    return bool(os.environ.get("DATABASE_URL"))
+    return bool(_url())
 
 
 _schema_ready_for: str | None = None
+
+_REASONS = (
+    ("password authentication failed", "wrong user name or password in DATABASE_URL"),
+    ("invalid sslmode", "DATABASE_URL has a bad sslmode"),
+    ("permission denied", "a certificate file can't be read"),
+    ("resolve", "the host name in DATABASE_URL doesn't exist"),
+    ("translate host", "the host name in DATABASE_URL doesn't exist"),
+    ("does not exist", "the database or role in DATABASE_URL doesn't exist"),
+    ("quota", "the database plan's limit is used up"),
+    ("timeout", "timed out"),
+    ("refused", "connection refused"),
+)
+
+
+def _reason(message: str) -> str:
+    """Why connecting failed, without the host and user name the driver's message includes."""
+    message = message.lower()
+    return next((why for text, why in _REASONS if text in message), "unknown reason")
 
 
 @contextmanager
@@ -71,7 +94,7 @@ def _connect():
     global _schema_ready_for
     import psycopg
 
-    url = os.environ["DATABASE_URL"]
+    url = _url()
     try:
         # No prepared statements, so a pooled connection string works too.
         with psycopg.connect(url, connect_timeout=10, prepare_threshold=None) as conn:
@@ -81,8 +104,9 @@ def _connect():
                 _schema_ready_for = url
             yield conn
     except psycopg.OperationalError as exc:
-        # The driver's message can include the host and user, so keep it out of the logs.
-        raise Unavailable(f"database unavailable ({type(exc).__name__})") from None
+        reason = _reason(str(exc))
+        log.error("Database unavailable: %s", reason)
+        raise Unavailable(f"database unavailable ({reason})") from None
 
 
 # --- accounts ---------------------------------------------------------------------
